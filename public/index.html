@@ -503,6 +503,23 @@
     .dl-pick-menu label { display:flex; align-items:center; gap:8px; padding:7px 8px; border-radius:6px; font-size:12px; color:#374151; cursor:pointer; white-space:nowrap; }
     .dl-pick-menu label:hover { background:#f9fafb; }
     .dl-pick-menu input { width:14px; height:14px; accent-color:#c0392b; }
+    .sp-cards { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+    @media (max-width: 1000px) { .sp-cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    .sp-card { background:#fff; border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; box-shadow:0 1px 4px rgba(0,0,0,0.06); }
+    .sp-box { background:#fff; border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,0.06); }
+    .sp-box-title { font-size:14px; font-weight:700; color:#1a1a1a; margin-bottom:12px; }
+    .sp-grid { display:grid; grid-template-columns:3fr 2fr; gap:16px; }
+    .sp-grid .sp-box { margin-bottom:16px; }
+    @media (max-width: 1000px) { .sp-grid { grid-template-columns:1fr; } }
+    .sp-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+    .sp-table th { text-align:right; padding:8px 10px; background:#f9fafb; color:#6b7280; font-weight:600; border-bottom:1px solid #e5e7eb; white-space:nowrap; }
+    .sp-table th:first-child, .sp-table td:first-child { text-align:left; }
+    .sp-table td { text-align:right; padding:8px 10px; border-bottom:1px solid #f3f4f6; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .sp-table td.l { text-align:left; white-space:normal; }
+    .sp-table tr.click:hover td { background:#fafafa; cursor:pointer; }
+    .sp-table tr.sel td { background:#fef2f2; }
+    .sp-table tr.sum td { font-weight:700; background:#f9fafb; border-top:2px solid #e5e7eb; }
+    .sp-table .zero { color:#d1d5db; }
     .dl-card { border:1px solid #f3f4f6; background:#fafafa; border-radius:10px; padding:12px 14px; }
     .dl-label { font-size:12px; color:#6b7280; font-weight:600; }
     .dl-val { font-size:24px; font-weight:800; color:#1a1a1a; margin-top:4px; font-variant-numeric:tabular-nums; }
@@ -2278,6 +2295,7 @@
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox">📬 공사 요청함</button>
       <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox">📥 GW 접수 <span class="gwinbox-count"></span></button>
+      <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend">💰 지출 현황</button>
       <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings">⚙️ 설정</button>
     </nav>
   </div>
@@ -2590,6 +2608,7 @@
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-ip">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-ip">📬 공사 요청함</button>
       <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-ip">📥 GW 접수 <span class="gwinbox-count"></span></button>
+      <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-ip">💰 지출 현황</button>
       <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-ip">⚙️ 설정</button>
       </nav>
     </div>
@@ -2807,6 +2826,7 @@
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-c">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-c">📬 공사 요청함</button>
       <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-c">📥 GW 접수 <span class="gwinbox-count"></span></button>
+      <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-c">💰 지출 현황</button>
       <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-c">⚙️ 설정</button>
       </nav>
     </div>
@@ -3067,6 +3087,7 @@
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-d">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-d">📬 공사 요청함</button>
       <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-d">📥 GW 접수 <span class="gwinbox-count"></span></button>
+      <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-d">💰 지출 현황</button>
       <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-d">⚙️ 설정</button>
       </nav>
     </div>
@@ -3468,6 +3489,7 @@
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-incident">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-incident">📬 공사 요청함</button>
       <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-incident">📥 GW 접수 <span class="gwinbox-count"></span></button>
+      <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-incident">💰 지출 현황</button>
         <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-incident">⚙️ 설정</button>
       </nav>
     </div>
@@ -3695,6 +3717,7 @@
         <button class="nav-tab active" onclick="switchTab('conreq')" id="tab-conreq-conreq">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-conreq">📬 공사 요청함</button>
         <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-conreq">📥 GW 접수 <span class="gwinbox-count"></span></button>
+        <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-conreq">💰 지출 현황</button>
         <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-conreq">⚙️ 설정</button>
       </nav>
     </div>
@@ -3960,6 +3983,7 @@
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-conbox">📋 공사 요청</button>
         <button class="nav-tab active" onclick="switchTab('conbox')" id="tab-conbox-conbox">📬 공사 요청함</button>
         <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-conbox">📥 GW 접수 <span class="gwinbox-count"></span></button>
+        <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-conbox">💰 지출 현황</button>
         <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-conbox">⚙️ 설정</button>
       </nav>
     </div>
@@ -4014,6 +4038,77 @@
   </div>
 </div>
 
+<!-- ─── 지출 현황 페이지 ─── -->
+<div id="spendPage" style="display:none">
+  <header class="header">
+    <div class="header-left">
+      <div class="logo">KSM</div>
+      <span class="header-title">네트워크 공사 이력 관리 시스템</span>
+      <nav class="header-nav">
+        <button class="nav-tab" onclick="switchTab('main')" id="tab-main-spend">🏗️ 공사 이력</button>
+        <button class="nav-tab" onclick="switchTab('cable')" id="tab-cable-spend">🗺️ 선번 관리</button>
+        <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-spend">🖥️ IP 대장</button>
+        <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-spend">🔌 네트워크 장비</button>
+        <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-spend">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-spend">🚨 장애 이력</button>
+        <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-spend">📋 공사 요청</button>
+        <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-spend">📬 공사 요청함</button>
+        <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-spend">📥 GW 접수 <span class="gwinbox-count"></span></button>
+        <button class="nav-tab active" onclick="switchTab('spend')" id="tab-spend-spend">💰 지출 현황</button>
+        <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-spend">⚙️ 설정</button>
+      </nav>
+    </div>
+    <div class="header-actions">
+      <div class="header-user">
+        <span class="header-user-name" id="headerUserName"></span>
+        <span class="header-user-role" id="headerUserRole"></span>
+        <button class="logout-btn" onclick="doLogout()">로그아웃</button>
+      </div>
+    </div>
+  </header>
+  <div class="container">
+    <div class="filter-bar" style="margin-bottom:16px;gap:10px;flex-wrap:wrap;align-items:center">
+      <select id="spYear" onchange="renderSpend()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff"></select>
+      <select id="spBasis" onchange="renderSpend()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff" title="월을 나누는 기준 날짜">
+        <option value="req">기준: 공사 요청일</option>
+        <option value="decided">기준: 결재 완료일</option>
+      </select>
+      <select id="spCorp" onchange="renderSpend()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff"><option value="">전체 법인</option></select>
+      <label style="flex:none;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#374151;cursor:pointer;white-space:nowrap"><input type="checkbox" id="spInclIng" checked onchange="renderSpend()" style="flex:none;width:16px;height:16px;min-width:0;padding:0;margin:0;accent-color:#c0392b" />결재중 포함</label>
+      <span style="font-size:11px;color:#9ca3af;margin-left:auto">금액 = 구매품의서 수신부서 의견의 금액 (반려·거부·상신취소 제외)</span>
+    </div>
+
+    <div class="sp-cards">
+      <div class="sp-card"><div class="dl-label">연간 합계</div><div class="dl-val" id="sp-total">-</div><div class="dl-sub" id="sp-totalSub"></div></div>
+      <div class="sp-card"><div class="dl-label">승인 완료</div><div class="dl-val" id="sp-appr" style="color:#16a34a">-</div><div class="dl-sub" id="sp-apprSub"></div></div>
+      <div class="sp-card"><div class="dl-label">결재중</div><div class="dl-val" id="sp-ing" style="color:#2563eb">-</div><div class="dl-sub" id="sp-ingSub"></div></div>
+      <div class="sp-card"><div class="dl-label">월 평균</div><div class="dl-val" id="sp-avg">-</div><div class="dl-sub" id="sp-avgSub"></div></div>
+      <div class="sp-card" style="cursor:pointer" onclick="showSpendMissing()" title="눌러서 목록 보기"><div class="dl-label">금액 미확인</div><div class="dl-val" id="sp-missing" style="color:#d97706">-</div><div class="dl-sub" id="sp-missingSub"></div></div>
+    </div>
+
+    <div class="sp-box">
+      <div class="sp-box-title">📊 월별 지출</div>
+      <canvas id="spendChart" height="80"></canvas>
+    </div>
+
+    <div class="sp-grid">
+      <div class="sp-box">
+        <div class="sp-box-title">📅 월별 금액 <span style="font-size:11px;font-weight:400;color:#9ca3af">· 월을 누르면 아래에 품의서 목록</span></div>
+        <table class="sp-table" id="spMonthTable"></table>
+      </div>
+      <div class="sp-box">
+        <div class="sp-box-title">🏢 법인별</div>
+        <table class="sp-table" id="spCorpTable"></table>
+      </div>
+    </div>
+
+    <div class="sp-box" id="spDetailBox" style="display:none">
+      <div class="sp-box-title" id="spDetailTitle"></div>
+      <div style="overflow-x:auto"><table class="sp-table" id="spDetailTable"></table></div>
+    </div>
+  </div>
+</div>
+
 <!-- ─── GW 접수함 페이지 ─── -->
 <div id="gwinboxPage" style="display:none">
   <header class="header">
@@ -4030,6 +4125,7 @@
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-gwinbox">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-gwinbox">📬 공사 요청함</button>
         <button class="nav-tab active" onclick="switchTab('gwinbox')" id="tab-gwinbox-gwinbox">📥 GW 접수 <span class="gwinbox-count"></span></button>
+        <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-gwinbox">💰 지출 현황</button>
         <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-gwinbox">⚙️ 설정</button>
       </nav>
     </div>
@@ -4100,6 +4196,7 @@
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-fw">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-fw">📬 공사 요청함</button>
       <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-fw">📥 GW 접수 <span class="gwinbox-count"></span></button>
+      <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-fw">💰 지출 현황</button>
       <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-fw">⚙️ 설정</button>
       </nav>
     </div>
@@ -4261,6 +4358,7 @@
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-s">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-s">📬 공사 요청함</button>
       <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-s">📥 GW 접수 <span class="gwinbox-count"></span></button>
+      <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-s">💰 지출 현황</button>
       <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-s">⚙️ 설정</button>
       </nav>
     </div>
@@ -5543,6 +5641,153 @@ async function restoreInbox(id) {
   await api('POST', `/api/gw-inbox/${id}/restore`);
   showToast('검토 대기로 되돌렸습니다');
   loadGwInbox();
+}
+
+
+// ── 지출 현황 ──────────────────────────────────────────
+let spItems = [], spChart = null, spSelMonth = null;
+const SP_DONE = ['Appr', 'ApprEnd', 'ApprEnd2'], SP_REJECT = ['Return', 'Refusal', 'Cancel'];
+const won = n => (Math.round(n) || 0).toLocaleString('ko-KR');
+const wonShort = n => n >= 1e8 ? (n / 1e8).toFixed(n >= 1e9 ? 0 : 1) + '억' : n >= 1e4 ? Math.round(n / 1e4).toLocaleString('ko-KR') + '만' : won(n);
+function spDate(v) {   // '26.10.21' / '2026/10/21 13:58' 등 → { y, m }
+  const s = String(v || '').trim();
+  const m = s.match(/^(\d{2,4})\s*[.\-\/년]\s*(\d{1,2})/);
+  if (!m) return null;
+  let y = parseInt(m[1], 10); if (y < 100) y += 2000;
+  const mo = parseInt(m[2], 10);
+  return mo >= 1 && mo <= 12 ? { y, m: mo } : null;
+}
+function spMonthOf(it, basis) {
+  if (basis === 'decided' && SP_DONE.includes(it.gw_status)) { const d = spDate(it.decided_at); if (d) return d; }
+  return spDate(it.req_date);
+}
+async function loadSpend() {
+  try { spItems = await api('GET', '/api/stats/spending'); }
+  catch (e) { showToast('지출 현황 오류: ' + e.message, true); spItems = []; }
+  await loadGwStatus();
+  const years = new Set();
+  spItems.forEach(it => { [spDate(it.req_date), spDate(it.decided_at)].forEach(d => d && years.add(d.y)); });
+  const cur = new Date().getFullYear(); years.add(cur);
+  const ySel = document.getElementById('spYear'), prevY = ySel.value;
+  ySel.innerHTML = [...years].sort((a, b) => b - a).map(y => `<option value="${y}">${y}년</option>`).join('');
+  ySel.value = prevY && years.has(+prevY) ? prevY : cur;
+  const cSel = document.getElementById('spCorp'), prevC = cSel.value;
+  const corps = [...new Set(spItems.map(it => it.corp).filter(Boolean))].sort();
+  cSel.innerHTML = '<option value="">전체 법인</option>' + corps.map(c => `<option value="${gwEsc(c)}">${gwEsc(c)}</option>`).join('');
+  cSel.value = corps.includes(prevC) ? prevC : '';
+  renderSpend();
+}
+// 선택 조건에 맞는 품의서 목록
+function spFiltered() {
+  const year = +document.getElementById('spYear').value, basis = document.getElementById('spBasis').value;
+  const corp = document.getElementById('spCorp').value, inclIng = document.getElementById('spInclIng').checked;
+  const all = [], missing = [];
+  let rejected = 0;
+  for (const it of spItems) {
+    if (corp && it.corp !== corp) continue;
+    const ym = spMonthOf(it, basis);
+    if (!ym || ym.y !== year) continue;
+    if (SP_REJECT.includes(it.gw_status)) { rejected++; continue; }
+    const done = SP_DONE.includes(it.gw_status);
+    if (!done && !inclIng) continue;
+    if (it.amount == null) { missing.push({ ...it, month: ym.m }); continue; }
+    all.push({ ...it, month: ym.m, done });
+  }
+  return { year, all, missing, rejected };
+}
+function renderSpend() {
+  const { year, all, missing, rejected } = spFiltered();
+  const appr = all.filter(x => x.done), ing = all.filter(x => !x.done);
+  const sum = a => a.reduce((s, x) => s + x.amount, 0);
+  const total = sum(all);
+  const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+  set('sp-total', `${won(total)}<small>원</small>`);
+  set('sp-totalSub', `품의서 ${all.length}건${rejected ? ` · 반려 등 제외 ${rejected}건` : ''}`);
+  set('sp-appr', `${won(sum(appr))}<small>원</small>`);
+  set('sp-apprSub', `${appr.length}건`);
+  set('sp-ing', `${won(sum(ing))}<small>원</small>`);
+  set('sp-ingSub', document.getElementById('spInclIng').checked ? `${ing.length}건` : '표시 안 함');
+  const nowY = new Date().getFullYear(), months = year < nowY ? 12 : year > nowY ? 0 : new Date().getMonth() + 1;
+  set('sp-avg', `${won(months ? total / months : 0)}<small>원</small>`);
+  set('sp-avgSub', `${months}개월 기준`);
+  set('sp-missing', `${missing.length}<small>건</small>`);
+  set('sp-missingSub', '수신부서 의견에 금액이 없는 품의서');
+
+  // 월별
+  const byM = Array.from({ length: 12 }, (_, i) => ({ m: i + 1, appr: 0, ing: 0, cnt: 0 }));
+  all.forEach(x => { const b = byM[x.month - 1]; b[x.done ? 'appr' : 'ing'] += x.amount; b.cnt++; });
+  let acc = 0;
+  const z = n => n ? won(n) : '<span class="zero">-</span>';
+  set('spMonthTable', `<thead><tr><th>월</th><th>건수</th><th>승인</th><th>결재중</th><th>합계</th><th>누계</th></tr></thead><tbody>` +
+    byM.map(b => { acc += b.appr + b.ing; return `<tr class="click${spSelMonth === b.m ? ' sel' : ''}" onclick="showSpendMonth(${b.m})">
+      <td>${b.m}월</td><td>${b.cnt || '<span class="zero">-</span>'}</td><td>${z(b.appr)}</td><td>${z(b.ing)}</td><td style="font-weight:600">${z(b.appr + b.ing)}</td><td style="color:#6b7280">${acc ? won(acc) : '<span class="zero">-</span>'}</td></tr>`; }).join('') +
+    `<tr class="sum"><td>합계</td><td>${all.length}</td><td>${won(sum(appr))}</td><td>${won(sum(ing))}</td><td>${won(total)}</td><td></td></tr></tbody>`);
+
+  // 법인별
+  const byC = {};
+  all.forEach(x => { const k = x.corp || '(미지정)'; (byC[k] ||= { cnt: 0, amt: 0 }); byC[k].cnt++; byC[k].amt += x.amount; });
+  const corpRows = Object.entries(byC).sort((a, b) => b[1].amt - a[1].amt);
+  set('spCorpTable', `<thead><tr><th>법인</th><th>건수</th><th>금액</th><th>비율</th></tr></thead><tbody>` +
+    (corpRows.length ? corpRows.map(([k, v]) => `<tr><td>${gwEsc(k)}</td><td>${v.cnt}</td><td>${won(v.amt)}</td><td>${total ? Math.round(v.amt / total * 100) : 0}%</td></tr>`).join('')
+      : '<tr><td colspan="4" style="text-align:center;color:#9ca3af">데이터 없음</td></tr>') + '</tbody>');
+
+  // 차트
+  const ctx = document.getElementById('spendChart');
+  if (ctx && window.Chart) {
+    if (spChart) spChart.destroy();
+    spChart = new Chart(ctx, {
+      type: 'bar',
+      data: { labels: byM.map(b => b.m + '월'), datasets: [
+        { label: '승인', data: byM.map(b => b.appr), backgroundColor: '#16a34a', borderRadius: 4, stack: 's' },
+        { label: '결재중', data: byM.map(b => b.ing), backgroundColor: '#60a5fa', borderRadius: 4, stack: 's' },
+      ] },
+      options: {
+        responsive: true, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+          tooltip: { callbacks: { label: c => `${c.dataset.label}: ${won(c.parsed.y)}원`, footer: items => `합계: ${won(items.reduce((s, i) => s + i.parsed.y, 0))}원` } } },
+        scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { callback: v => wonShort(v) } } },
+        onClick: (e, els) => { if (els.length) showSpendMonth(els[0].index + 1); },
+      },
+    });
+  }
+  if (spSelMonth) showSpendMonth(spSelMonth, true); else document.getElementById('spDetailBox').style.display = 'none';
+}
+function spDocLink(x) {
+  const g = GW_STATUS[x.doc_no];
+  const id = x.doc_id || (g && g.doc_id);
+  return id ? `<a href="${GW_BASE}/ubiWare/ware/approval/apprView.html?docId=${id}&fId=DocList&from=DocList&folderId=" target="_blank" rel="noopener" style="color:#2563eb;text-decoration:underline">${gwEsc(x.doc_no)}</a>` : gwEsc(x.doc_no);
+}
+function spDetailTable(rows, withAmount) {
+  return `<thead><tr><th>${withAmount ? '월' : '월'}</th><th style="text-align:left">공사명</th><th style="text-align:left">법인</th><th style="text-align:left">요청자</th><th style="text-align:left">구매품의서</th><th style="text-align:left">결재</th>${withAmount ? '<th>금액</th>' : '<th style="text-align:left">사유</th>'}</tr></thead><tbody>` +
+    rows.map(x => `<tr class="click" onclick="if(!event.target.closest('a')){switchTab('main');showDetail(${x.construction_id})}">
+      <td>${x.month}월</td><td class="l" style="color:#c0392b">${gwEsc(x.work_name || '-')}</td><td class="l">${gwEsc(x.corp || '-')}</td><td class="l">${gwEsc(x.requester || '-')}</td>
+      <td class="l">${spDocLink(x)}</td><td class="l">${x.gw_status ? `<span class="gw-badge ${SP_DONE.includes(x.gw_status) ? 'gw-ok' : 'gw-ing'}">${gwEsc(x.status_label || x.gw_status)}</span>` : '<span class="zero">-</span>'}</td>
+      ${withAmount ? `<td style="font-weight:600">${won(x.amount)}${x.vat ? `<div style="font-size:10px;color:#9ca3af;font-weight:400">부가세 ${gwEsc(x.vat)}</div>` : ''}</td>`
+        : `<td class="l" style="font-size:11px;color:#9ca3af">${!x.tracked ? '아직 수집 전' : x.found === false ? '그룹웨어에서 못 찾음' : !x.recv_checked ? '수신부서 의견 확인 전' : '의견에 금액 없음'}</td>`}</tr>`).join('') + '</tbody>';
+}
+function showSpendMonth(m, keep) {
+  if (!keep && spSelMonth === m) { spSelMonth = null; document.getElementById('spDetailBox').style.display = 'none'; renderSpendSel(); return; }
+  spSelMonth = m;
+  const { year, all } = spFiltered();
+  const rows = all.filter(x => x.month === m).sort((a, b) => b.amount - a.amount);
+  const box = document.getElementById('spDetailBox');
+  box.style.display = '';
+  document.getElementById('spDetailTitle').innerHTML = `🧾 ${year}년 ${m}월 품의서 <span style="font-size:12px;font-weight:400;color:#6b7280">${rows.length}건 · ${won(rows.reduce((s, x) => s + x.amount, 0))}원</span>`;
+  document.getElementById('spDetailTable').innerHTML = rows.length ? spDetailTable(rows, true) : '<tbody><tr><td style="text-align:center;color:#9ca3af;padding:16px">이 달에 금액이 있는 품의서가 없습니다</td></tr></tbody>';
+  renderSpendSel();
+  if (!keep) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function renderSpendSel() {
+  document.querySelectorAll('#spMonthTable tbody tr.click').forEach((tr, i) => tr.classList.toggle('sel', spSelMonth === i + 1));
+}
+function showSpendMissing() {
+  spSelMonth = null; renderSpendSel();
+  const { year, missing } = spFiltered();
+  const box = document.getElementById('spDetailBox');
+  box.style.display = '';
+  document.getElementById('spDetailTitle').innerHTML = `❓ ${year}년 금액 미확인 품의서 <span style="font-size:12px;font-weight:400;color:#6b7280">${missing.length}건 — 합계에 포함되지 않음</span>`;
+  document.getElementById('spDetailTable').innerHTML = missing.length ? spDetailTable(missing.sort((a, b) => a.month - b.month), false) : '<tbody><tr><td style="text-align:center;color:#9ca3af;padding:16px">없습니다</td></tr></tbody>';
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 // ── 그룹웨어 결재 진행 배지 ──────────────────────────────
@@ -8709,10 +8954,11 @@ function switchTab(tab) {
   document.getElementById('conreqPage').style.display = tab === 'conreq' ? 'block' : 'none';
   document.getElementById('conboxPage').style.display = tab === 'conbox' ? 'block' : 'none';
   document.getElementById('gwinboxPage').style.display = tab === 'gwinbox' ? 'block' : 'none';
+  document.getElementById('spendPage').style.display = tab === 'spend' ? 'block' : 'none';
   document.getElementById('settingsPage').style.display = tab === 'settings' ? 'block' : 'none';
 
-  ['main','cable','ip','devices','fw','incident','conreq','conbox','gwinbox','settings'].forEach(t => {
-    ['tab-'+t,'tab-'+t+'-s','tab-'+t+'-c','tab-'+t+'-ip','tab-'+t+'-d','tab-'+t+'-fw','tab-'+t+'-incident','tab-'+t+'-conreq','tab-'+t+'-conbox','tab-'+t+'-gwinbox'].forEach(id => {
+  ['main','cable','ip','devices','fw','incident','conreq','conbox','gwinbox','spend','settings'].forEach(t => {
+    ['tab-'+t,'tab-'+t+'-s','tab-'+t+'-c','tab-'+t+'-ip','tab-'+t+'-d','tab-'+t+'-fw','tab-'+t+'-incident','tab-'+t+'-conreq','tab-'+t+'-conbox','tab-'+t+'-gwinbox','tab-'+t+'-spend'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.toggle('active', t === tab);
     });
@@ -8725,6 +8971,7 @@ function switchTab(tab) {
   if (tab === 'fw') { loadFwList(); updateFwUIByRole(); setTimeout(()=>initColResize(document.querySelector('#firewallPage table'),'colWidths_fw'),100); }
   if (tab === 'incident') { loadIncidentList(); loadIncidentStats(); setTimeout(()=>initColResize(document.querySelector('#incidentPage table'),'colWidths_inc'),100); }
   if (tab === 'gwinbox') { loadGwInbox(); loadGwRunBar(); }
+  if (tab === 'spend') { loadSpend(); }
   if (tab === 'conbox') { loadConBox(); setTimeout(()=>initColResize(document.querySelector('#conboxPage table'),'colWidths_conbox'),100); }
 }
 
@@ -8981,8 +9228,18 @@ function renderGroupedTable(data, totalCols) {
   const v = isColVisible;
   let html = '';
 
+  // 그룹 정렬: 그룹 안에서 요청일이 가장 최근인 항목 기준 (최근 그룹이 위로)
+  const dateKey = v => {
+    const m = String(v || '').trim().match(/^(\d{2,4})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/);
+    if (!m) return 0;
+    let y = parseInt(m[1], 10); if (y < 100) y += 2000;
+    return y * 10000 + parseInt(m[2], 10) * 100 + parseInt(m[3], 10);
+  };
+  Object.values(grouped).forEach(g => { g.latest = Math.max(0, ...g.rows.map(r => dateKey(r.req_date))); });
+  const groupOrder = Object.entries(grouped).sort((a, b) => (b[1].latest - a[1].latest) || (b[0] - a[0]));
+
   // 그룹별 렌더
-  Object.entries(grouped).forEach(([gid, g]) => {
+  groupOrder.forEach(([gid, g]) => {
     const sectionId = 'gsec_' + gid;
     html += `<tr class="group-section-header">
       <td colspan="${totalCols + 1}" style="padding:0">
@@ -9288,10 +9545,11 @@ const TAB_DEFS = [
   { key: 'conreq',   label: '📋 공사 요청' },
   { key: 'conbox',   label: '📬 공사 요청함' },
   { key: 'gwinbox',  label: '📥 GW 접수' },
+  { key: 'spend',    label: '💰 지출 현황' },
   { key: 'settings', label: '⚙️ 설정',            fixed: true },
 ];
 const TAB_PAGE_ID = { main:'mainPage', cable:'cablePage', ip:'ipPage', devices:'devicesPage', fw:'firewallPage',
-  incident:'incidentPage', conreq:'conreqPage', conbox:'conboxPage', gwinbox:'gwinboxPage', settings:'settingsPage' };
+  incident:'incidentPage', conreq:'conreqPage', conbox:'conboxPage', gwinbox:'gwinboxPage', spend:'spendPage', settings:'settingsPage' };
 
 function getHiddenTabs() {
   try {

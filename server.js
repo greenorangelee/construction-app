@@ -1077,6 +1077,35 @@ function parseLooseDate(v) {
 
 // 기한일 미입력 공사는 '준수'로 계산
 // 미준수: 완료일 > 기한일 (지연 완료) 또는 완료일 없이 미완료 상태로 오늘이 기한일을 넘김 (기한 초과)
+// ── 지출 현황: 공사 이력의 구매품의서별 금액(수신부서 의견 총액)과 결재 상태 ──────────
+// 같은 품의서가 여러 공사에 적혀 있어도 한 번만 계산 (처음 나온 공사 기준)
+app.get('/api/stats/spending', authMiddleware, async (req, res) => {
+  try {
+    const DOC_RE = /[가-힣A-Za-z]+-[가-힣A-Za-z]+-\d{2}-\d{3,5}/g;
+    const rows = await queryAll('SELECT id, no, gubun, work_name, corp, dept, requester, req_date, status, purchase_doc FROM constructions ORDER BY id');
+    const st = Object.fromEntries((await queryAll('SELECT doc_no, doc_id, status, status_label, decided_at, amount_total, amount_detail, recv_checked, found FROM gw_doc_status')).map(r => [r.doc_no, r]));
+    const seen = new Set(), items = [];
+    for (const r of rows) {
+      for (const doc of String(r.purchase_doc || '').match(DOC_RE) || []) {
+        if (seen.has(doc)) continue;
+        seen.add(doc);
+        const g = st[doc] || {};
+        let vat = '';
+        try { vat = JSON.parse(g.amount_detail || '{}').vat || ''; } catch {}
+        items.push({
+          doc_no: doc, doc_id: g.doc_id || null,
+          construction_id: r.id, no: r.no, gubun: r.gubun, work_name: r.work_name, corp: r.corp, dept: r.dept, requester: r.requester,
+          req_date: r.req_date, con_status: r.status,
+          gw_status: g.status || '', status_label: g.status_label || '', decided_at: g.decided_at || '',
+          amount: g.amount_total != null ? Number(g.amount_total) : null, vat,
+          tracked: !!g.doc_no, found: g.found === undefined ? null : !!g.found, recv_checked: !!g.recv_checked,
+        });
+      }
+    }
+    res.json(items);
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
 app.get('/api/stats/deadline', authMiddleware, async (req, res) => {
   try {
     const rows = await queryAll('SELECT id, no, gubun, work_name, requester, deadline, complete_date, status FROM constructions');
