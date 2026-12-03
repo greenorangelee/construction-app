@@ -5081,14 +5081,15 @@ async function doBackupExport() {
     const res = await fetch('/api/backup/export', {
       headers: { 'Authorization': 'Bearer ' + getToken() }
     });
-    if (!res.ok) { const e = await res.json(); showToast('백업 실패: ' + e.error, true); return; }
+    if (!res.ok) { let msg = `HTTP ${res.status}`; try { msg = (await res.json()).error || msg; } catch (e) {} showToast('백업 실패: ' + msg, true); return; }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const filename = res.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1]
       || `ksm-backup-${new Date().toISOString().slice(0,10)}.json`;
-    a.href = url; a.download = filename; a.click();
-    URL.revokeObjectURL(url);
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);   // 바로 해제하면 일부 브라우저에서 다운로드가 취소됨
     showToast('✓ 백업 파일이 내려받아졌습니다');
   } catch(e) { showToast('오류: ' + e.message, true); }
 }
@@ -5118,8 +5119,15 @@ async function doBackupRestore(input) {
       headers: { 'Authorization': 'Bearer ' + getToken() },
       body: fd,
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error);
+    // 서버(또는 앞단 프록시)가 JSON이 아닌 오류 페이지를 돌려주는 경우까지 원인을 보여줌
+    const raw = await res.text();
+    let data = null;
+    try { data = JSON.parse(raw); } catch (e) {}
+    if (!res.ok || !data) {
+      if (res.status === 413) throw new Error(`백업 파일이 너무 큽니다 (${(file.size / 1048576).toFixed(1)}MB) — 앞단 프록시의 업로드 크기 제한을 늘려야 합니다`);
+      if (res.status === 401) throw new Error('로그인이 만료됐습니다. 다시 로그인 후 시도하세요');
+      throw new Error((data && data.error) || `서버 응답 오류 (HTTP ${res.status}) ${raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)}`);
+    }
 
     const tableLines = Object.entries(data.stats)
       .filter(([,n]) => n > 0)

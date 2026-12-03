@@ -2560,8 +2560,9 @@ app.post('/api/backup/restore', authMiddleware, requireAdmin, (req, res) => {
             if (v && typeof v === 'object' && !(v instanceof Buffer)) return JSON.stringify(v);
             return v;
           };
+          // ※ ALTER TABLE 같은 DDL은 트랜잭션을 자동 확정(implicit commit)시켜서 실패 시 되돌릴 수 없게 됨 → 사용하지 않음
+          //   (id를 그대로 넣으므로 AUTO_INCREMENT는 InnoDB가 알아서 최대값 다음으로 맞춤)
           await conn.query(`DELETE FROM \`${table}\``);
-          await conn.query(`ALTER TABLE \`${table}\` AUTO_INCREMENT = 1`).catch(() => {});
           let inserted = 0;
           for (const row of rows) {
             const cols = Object.keys(row).filter(c => c in colType);
