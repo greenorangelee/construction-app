@@ -552,6 +552,7 @@
     .gw-subtab { border:none; background:transparent; padding:6px 12px; border-radius:8px; font-size:13px; color:#6b7280; cursor:pointer; font-family:inherit; }
     .gw-subtab.active { background:#fff; color:#1a1a1a; font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,0.08); }
     .gw-subcount:not(:empty) { display:inline-block; min-width:16px; padding:0 4px; border-radius:8px; background:#ef4444; color:#fff; font-size:10px; line-height:15px; text-align:center; }
+    .sec-badge { display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:700; color:#15803d; background:#dcfce7; border:1px solid #86efac; border-radius:10px; padding:1px 7px 1px 5px; white-space:nowrap; line-height:16px; }
     .gwinbox-table th.gw-sort-th { cursor:pointer; user-select:none; }
     .gwinbox-table th.gw-sort-th:hover { color:#c0392b; }
     .gw-sort-ind { font-size:10px; color:#c0392b; }
@@ -5609,7 +5610,7 @@ function renderGwInbox() {
         const url = d.doc_url || (r.doc_id ? `${GW_BASE}/ubiWare/ware/approval/apprView.html?docId=${r.doc_id}&fId=DocList&from=DocList&folderId=` : '');
         return url ? `<a href="${gwEsc(url)}" target="_blank" rel="noopener" style="color:#2563eb;text-decoration:underline">${gwEsc(r.doc_no)}</a>` : gwEsc(r.doc_no || '-');
       })()}</td>
-      <td>${gwWaitLine(r.doc_no) || '<span style="font-size:11px;color:#9ca3af">확인 중</span>'}${r.status !== 'pending' ? `<div style="margin-top:4px"><span class="gw-badge ${cls}">${label}</span>${who}</div>` : ''}</td>
+      <td>${gwSecBadge(r.doc_no) ? `<div style="margin-bottom:4px">${gwSecBadge(r.doc_no)}</div>` : ''}${gwWaitLine(r.doc_no) || '<span style="font-size:11px;color:#9ca3af">확인 중</span>'}${r.status !== 'pending' ? `<div style="margin-top:4px"><span class="gw-badge ${cls}">${label}</span>${who}</div>` : ''}</td>
       <td style="white-space:nowrap">${actions}</td>
     </tr>`;
   }).join('');
@@ -5907,6 +5908,22 @@ function gwWaitLine(docNo) {
   const waits = signers.filter(sg => sg.wait && !/Circul|Refer|Read/i.test(sg.type || ''));
   if (!waits.length) return gwBadge(docNo);
   return waits.map(sg => `<span style="color:#1e40af;font-weight:600;font-size:12px;white-space:nowrap">⏳ ${gwEsc(sg.name)}(${gwEsc(sg.level)})</span>`).join('<br>');
+}
+
+// 보안팀 승인 배지: 결재선의 보안팀 합의자(송재영 팀장, 김정우 대리)가 모두 처리를 마치면 표시
+const SEC_APPROVERS = ['송재영', '김정우'];
+const SEC_SHIELD = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="flex:none"><path d="M12 2 4 5v6c0 5 3.4 9.6 8 11 4.6-1.4 8-6 8-11V5l-8-3z" fill="#16a34a"/><path d="m8.5 12.2 2.4 2.4 4.8-5" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function gwSecApproved(docNo) {
+  const g = GW_STATUS[String(docNo || '').trim()];
+  if (!g || !g.found) return false;
+  let signers = [];
+  try { signers = JSON.parse(g.signers || '[]'); } catch {}
+  const sec = signers.filter(sg => SEC_APPROVERS.includes(sg.name) && !/Circul|Refer|Read/i.test(sg.type || ''));
+  return SEC_APPROVERS.every(n => sec.some(sg => sg.name === n && sg.done));
+}
+function gwSecBadge(docNo) {
+  return gwSecApproved(docNo)
+    ? `<span class="sec-badge" title="보안팀 합의 완료 (${SEC_APPROVERS.join(', ')})">${SEC_SHIELD}보안팀 승인</span>` : '';
 }
 
 // 상세: 문서별 배지 + 결재선
@@ -10885,7 +10902,7 @@ async function loadFwList() {
       <td style="padding:10px 12px"><span class="badge ${FW_STATUS[r.status]||'badge-holding'}">${r.status||'-'}</span></td>
       <td style="padding:10px 12px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.title||''}">${r.title||'-'}</td>
       <td style="padding:10px 12px;white-space:nowrap">${r.worker||'-'}</td>
-      <td style="padding:10px 12px;font-size:12px;color:#6b7280;white-space:nowrap">${fwDocLink(r)}</td>
+      <td style="padding:10px 12px;font-size:12px;color:#6b7280;white-space:nowrap">${fwDocLink(r)}${gwSecBadge(r.doc) ? `<div style="margin-top:3px">${gwSecBadge(r.doc)}</div>` : ''}</td>
       <td style="padding:10px 12px;white-space:nowrap">
         <button class="btn-red-sm" onclick="openFwModal(${r.id})" style="margin-right:4px">수정</button>
         <button class="btn-red-sm" onclick="deleteFwRequest(${r.id})" style="background:#ef4444" id="fwDelBtn-${r.id}">삭제</button>
