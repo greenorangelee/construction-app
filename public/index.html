@@ -552,6 +552,9 @@
     .gw-subtab { border:none; background:transparent; padding:6px 12px; border-radius:8px; font-size:13px; color:#6b7280; cursor:pointer; font-family:inherit; }
     .gw-subtab.active { background:#fff; color:#1a1a1a; font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,0.08); }
     .gw-subcount:not(:empty) { display:inline-block; min-width:16px; padding:0 4px; border-radius:8px; background:#ef4444; color:#fff; font-size:10px; line-height:15px; text-align:center; }
+    .gwinbox-table th.gw-sort-th { cursor:pointer; user-select:none; }
+    .gwinbox-table th.gw-sort-th:hover { color:#c0392b; }
+    .gw-sort-ind { font-size:10px; color:#c0392b; }
     .gwinbox-table th { padding:10px 12px; background:#f9fafb; border-bottom:2px solid #e5e7eb; color:#6b7280; font-weight:600; text-align:left; white-space:nowrap; }
     .gwinbox-table td { padding:10px 12px; border-bottom:1px solid #f3f4f6; vertical-align:top; }
     .gwinbox-table td.memo { color:#6b7280; font-size:11px; white-space:pre-line; max-width:420px; }
@@ -4146,6 +4149,11 @@
         <option value="rejected">제외</option>
         <option value="all">전체</option>
       </select>
+      <select id="gwinboxSort" onchange="setGwInboxSort(this.value)" style="padding:9px 12px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:13px;font-family:'Noto Sans KR',sans-serif;outline:none" title="정렬">
+        <option value="req_desc">요청일 최신순</option>
+        <option value="req_asc">요청일 오래된순</option>
+        <option value="collected">수집된 순 (최근 수집 먼저)</option>
+      </select>
     </div>
     <div class="table-wrapper">
       <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border)">
@@ -4168,7 +4176,7 @@
         <table class="gwinbox-table" style="width:100%;border-collapse:collapse;font-size:13px">
           <thead id="gwinboxThead">
             <tr>
-              <th>요청일</th><th>법인</th><th>부서</th><th>요청자</th><th>공사명</th><th>품목</th><th>구매품의서</th><th>결재 진행</th><th>관리</th>
+              <th class="gw-sort-th" onclick="toggleGwInboxReqSort()">요청일 <span class="gw-sort-ind"></span></th><th>법인</th><th>부서</th><th>요청자</th><th>공사명</th><th>품목</th><th>구매품의서</th><th>결재 진행</th><th>관리</th>
             </tr>
           </thead>
           <tbody id="gwinboxTableBody">
@@ -5535,8 +5543,8 @@ function setGwInboxKind(kind) {
   document.querySelectorAll('.gw-subtab').forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
   document.getElementById('gwinboxDesc').textContent = GW_KIND_DESC[kind];
   document.getElementById('gwinboxThead').innerHTML = kind === 'firewall'
-    ? '<tr><th>요청일</th><th>법인</th><th>부서</th><th>요청자</th><th>품의명</th><th>요청기간</th><th>품의서</th><th>결재 진행</th><th>관리</th></tr>'
-    : '<tr><th>요청일</th><th>법인</th><th>부서</th><th>요청자</th><th>공사명</th><th>품목</th><th>구매품의서</th><th>결재 진행</th><th>관리</th></tr>';
+    ? '<tr><th class="gw-sort-th" onclick="toggleGwInboxReqSort()">요청일 <span class="gw-sort-ind"></span></th><th>법인</th><th>부서</th><th>요청자</th><th>품의명</th><th>요청기간</th><th>품의서</th><th>결재 진행</th><th>관리</th></tr>'
+    : '<tr><th class="gw-sort-th" onclick="toggleGwInboxReqSort()">요청일 <span class="gw-sort-ind"></span></th><th>법인</th><th>부서</th><th>요청자</th><th>공사명</th><th>품목</th><th>구매품의서</th><th>결재 진행</th><th>관리</th></tr>';
   loadGwInbox();
 }
 const GW_INBOX_LABEL = { pending: ['검토 대기', 'gw-ing'], approved: ['등록 완료', 'gw-ok'], rejected: ['제외', 'gw-na'] };
@@ -5559,11 +5567,23 @@ async function loadGwInbox() {
   refreshGwInboxCount();
 }
 
+function getGwInboxSort() { try { return localStorage.getItem('gwInboxSort') || 'req_desc'; } catch (e) { return 'req_desc'; } }
+function setGwInboxSort(v) { try { localStorage.setItem('gwInboxSort', v); } catch (e) {} renderGwInbox(); }
+function toggleGwInboxReqSort() { setGwInboxSort(getGwInboxSort() === 'req_desc' ? 'req_asc' : 'req_desc'); }
+
 function renderGwInbox() {
   const kw = (document.getElementById('gwinboxSearch').value || '').trim().toLowerCase();
   const canWrite = ['write', 'admin'].includes(currentUser?.role);
   const rows = gwInboxRows.filter(r => !kw || [r.data.requester, r.data.dept, r.data.work_name, r.data.title, r.doc_no]
     .some(v => String(v || '').toLowerCase().includes(kw)));
+  // 정렬: 요청일(같으면 나중에 수집된 것 먼저) / 수집된 순
+  const sort = getGwInboxSort();
+  const rk = r => { const m = String(r.data?.req_date || '').match(/^(\d{2,4})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})/);
+    if (!m) return 0; let y = +m[1]; if (y < 100) y += 2000; return y * 10000 + (+m[2]) * 100 + (+m[3]); };
+  if (sort === 'collected') rows.sort((a, b) => b.id - a.id);
+  else rows.sort((a, b) => (sort === 'req_asc' ? rk(a) - rk(b) : rk(b) - rk(a)) || (b.id - a.id));
+  document.querySelectorAll('.gw-sort-ind').forEach(el => el.textContent = sort === 'req_desc' ? '▼' : sort === 'req_asc' ? '▲' : '');
+  const sortSel = document.getElementById('gwinboxSort'); if (sortSel) sortSel.value = sort;
   document.getElementById('gwinboxCount').textContent = `${rows.length}건`;
   const body = document.getElementById('gwinboxTableBody');
   if (!rows.length) { body.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:40px;color:#9ca3af">항목이 없습니다</td></tr>'; return; }
