@@ -4301,7 +4301,12 @@
 
     <details class="sp-box" id="fwNetDetails">
       <summary style="cursor:pointer;font-weight:700;font-size:14px;color:#374151;outline:none">🌐 대역 관리 <span id="fwNetCount" style="font-size:12px;font-weight:400;color:#9ca3af"></span> <span style="font-size:11px;font-weight:400;color:#9ca3af">· 가져온 대역의 방화벽 지정을 고칠 때만 펼치세요</span></summary>
-      <div style="display:flex;justify-content:flex-end;margin:10px 0">
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:6px;margin:10px 0;flex-wrap:wrap">
+        <span class="fwc-w" style="display:flex;gap:6px;align-items:center;margin-right:auto;flex-wrap:wrap">
+          <button class="btn btn-outline btn-sm" onclick="fwNetSelectAll(true)" title="지금 보이는(필터된) 대역 모두 선택">전체 선택</button>
+          <button class="btn btn-outline btn-sm" onclick="fwNetSelectAll(false)">선택 해제</button>
+          <button class="btn btn-sm" id="fwNetBulkDel" onclick="deleteSelectedFwNets()" style="background:#ef4444;color:#fff;border:none" disabled>🗑 선택한 대역 삭제</button>
+        </span>
         <select id="fwNetFilter" onchange="renderFwNets()" style="padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"><option value="">전체 방화벽</option></select>
       </div>
       <table class="sp-table" id="fwNetTable"></table>
@@ -6246,16 +6251,39 @@ function renderFwNets() {
   const rows = fwCfg.networks.filter(n => !f || (f === 'none' ? !n.fw_id : String(n.fw_id) === f));
   document.getElementById('fwNetCount').textContent = `${rows.length}개`;
   const opt = sel => '<option value="">(미지정)</option>' + fwCfg.devices.map(d => `<option value="${d.id}" ${d.id == sel ? 'selected' : ''}>${gwEsc(d.name)}</option>`).join('');
-  document.getElementById('fwNetTable').innerHTML = `<thead><tr><th>대역</th><th style="text-align:left">이름 / 별칭</th><th style="text-align:left">방화벽</th><th style="text-align:left">메모</th><th></th></tr></thead><tbody>` +
+  for (const id of [...fwNetSel]) if (!fwCfg.networks.some(n => n.id === id)) fwNetSel.delete(id);
+  const allOn = rows.length > 0 && rows.every(n => fwNetSel.has(n.id));
+  document.getElementById('fwNetTable').innerHTML = `<thead><tr>${canWrite ? `<th style="width:30px"><input type="checkbox" ${allOn ? 'checked' : ''} onchange="fwNetSelectAll(this.checked)" title="보이는 대역 전체 선택/해제" /></th>` : ''}<th style="text-align:left">대역</th><th style="text-align:left">이름 / 별칭</th><th style="text-align:left">방화벽</th><th style="text-align:left">메모</th><th></th></tr></thead><tbody>` +
     (rows.length ? rows.map(n => {
       const bad = FWA.splitAddrs(n.cidr).filter(a => a.unknown).map(a => a.text);
-      return `<tr>
+      return `<tr${fwNetSel.has(n.id) ? ' style="background:#fef2f2"' : ''}>
+      ${canWrite ? `<td><input type="checkbox" ${fwNetSel.has(n.id) ? 'checked' : ''} onchange="fwNetToggle(${n.id}, this.checked)" /></td>` : ''}
       <td class="l" style="font-family:'JetBrains Mono',monospace;font-size:12px">${gwEsc(n.cidr)}${bad.length ? `<div class="fwa-chip warn">해석 불가: ${gwEsc(bad.join(', '))}</div>` : ''}</td>
       <td class="l">${gwEsc(n.name || '')}</td>
       <td class="l">${canWrite ? `<select onchange="updateFwNet(${n.id}, {fw_id: this.value})" style="padding:4px 6px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px">${opt(n.fw_id)}</select>` : gwEsc(fwName(n.fw_id))}</td>
       <td class="l" style="color:#6b7280">${gwEsc(n.memo || '')}</td>
       <td>${canWrite ? `<button class="btn btn-outline btn-sm" onclick="editFwNet(${n.id})">수정</button> <button class="btn btn-outline btn-sm" onclick="deleteFwNet(${n.id})">삭제</button>` : ''}</td></tr>`; }).join('')
-      : '<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:16px">등록된 대역이 없습니다</td></tr>') + '</tbody>';
+      : '<tr><td colspan="6" style="text-align:center;color:#9ca3af;padding:16px">등록된 대역이 없습니다</td></tr>') + '</tbody>';
+  const btn = document.getElementById('fwNetBulkDel');
+  btn.disabled = !fwNetSel.size; btn.style.opacity = fwNetSel.size ? 1 : .5;
+  btn.textContent = `🗑 선택한 대역 삭제${fwNetSel.size ? ` (${fwNetSel.size})` : ''}`;
+}
+const fwNetSel = new Set();
+function fwNetToggle(id, on) { on ? fwNetSel.add(id) : fwNetSel.delete(id); renderFwNets(); }
+function fwNetSelectAll(on) {
+  const f = document.getElementById('fwNetFilter').value;
+  fwCfg.networks.filter(n => !f || (f === 'none' ? !n.fw_id : String(n.fw_id) === f)).forEach(n => on ? fwNetSel.add(n.id) : fwNetSel.delete(n.id));
+  renderFwNets();
+}
+async function deleteSelectedFwNets() {
+  const list = fwCfg.networks.filter(n => fwNetSel.has(n.id));
+  if (!list.length) return;
+  const preview = list.slice(0, 10).map(n => `· ${n.cidr}${n.name ? ' (' + n.name + ')' : ''}`).join('\n') + (list.length > 10 ? `\n… 외 ${list.length - 10}개` : '');
+  if (!confirm(`선택한 대역 ${list.length}개를 삭제할까요?\n\n${preview}`)) return;
+  try {
+    const r = await api('POST', '/api/fw-networks/bulk-delete', { ids: list.map(n => n.id) });
+    fwNetSel.clear(); showToast(`${r.deleted}개 대역을 삭제했습니다`); loadFwCfg();
+  } catch (e) { alert('삭제 오류: ' + e.message); }
 }
 async function addFwNet() {
   const body = {}; ['cidr', 'name', 'fw_id', 'memo'].forEach(k => body[k] = document.getElementById('fn-' + k).value.trim());

@@ -581,6 +581,15 @@ app.put('/api/fw-networks/:id', authMiddleware, requireWrite, async (req, res) =
     res.json({ success: true });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
+// 선택한 대역 일괄 삭제
+app.post('/api/fw-networks/bulk-delete', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(x => parseInt(x, 10)).filter(Number.isInteger);
+    if (!ids.length) return res.status(400).json({ error: '삭제할 대역을 선택하세요' });
+    const r = await dbRun(`DELETE FROM fw_networks WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
+    res.json({ deleted: r.affectedRows });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
 app.delete('/api/fw-networks/:id', authMiddleware, requireWrite, async (req, res) => {
   try { await dbRun('DELETE FROM fw_networks WHERE id=?', [req.params.id]); res.json({ success: true }); }
   catch(e) { res.status(500).json({ error: e.message }); }
