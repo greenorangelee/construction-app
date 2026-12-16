@@ -273,6 +273,23 @@ async function initDB() {
     checked_at DATETIME DEFAULT NOW()
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
 
+  // 방화벽 구성: 방화벽 장비(상위 방화벽으로 연결된 트리)와 각 방화벽 아래 대역
+  await run(`CREATE TABLE IF NOT EXISTS fw_devices (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL, kind VARCHAR(30), vendor VARCHAR(50), mgmt_ip VARCHAR(100),
+    parent_id INT, is_edge TINYINT DEFAULT 0,
+    api_type VARCHAR(30), api_url VARCHAR(255), memo TEXT, sort INT DEFAULT 0,
+    created_at DATETIME DEFAULT NOW()
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await pool.query("ALTER TABLE fw_devices ADD COLUMN api_client_id VARCHAR(255)").catch(()=>{});
+  await pool.query("ALTER TABLE fw_devices ADD COLUMN api_secret TEXT").catch(()=>{});
+  await pool.query("ALTER TABLE fw_devices ADD COLUMN api_insecure TINYINT DEFAULT 1").catch(()=>{});
+  await run(`CREATE TABLE IF NOT EXISTS fw_networks (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    cidr VARCHAR(255) NOT NULL, name VARCHAR(100), fw_id INT, memo TEXT,
+    created_at DATETIME DEFAULT NOW()
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+
   // 구매품의서 수신부서 의견 / 금액 총액
   for (const col of ['recv_opinion TEXT', 'amount_total BIGINT', 'amount_detail TEXT', 'recv_checked TINYINT DEFAULT 0'])
     await pool.query(`ALTER TABLE gw_doc_status ADD COLUMN ${col}`).catch(()=>{});
@@ -498,6 +515,77 @@ app.get('/api/constructions', authMiddleware, async (req, res) => {
   })));
 });
 
+// ── 방화벽 구성 API (방화벽 장비 / 대역) ──────────────────────────────
+const FW_DEV_COLS = ['name', 'kind', 'vendor', 'mgmt_ip', 'parent_id', 'is_edge', 'api_type', 'api_url', 'memo', 'sort'];
+// API 비밀값은 화면으로 내보내지 않음 (등록 여부만)
+function fwDevPublic(d) {
+  const { api_secret, ...rest } = d;
+  return { ...rest, api_has_secret: !!api_secret };
+}
+// API 계정(Client ID/Secret)은 관리자만 변경. Secret은 비워 두면 기존 값 유지
+async function saveFwApiCreds(id, body, user) {
+  if (!body || body.api_client_id === undefined) return;
+  if (user?.role !== 'admin') return;
+  const sets = ['api_client_id=?', 'api_insecure=?'], vals = [s(body.api_client_id), body.api_insecure === false || body.api_insecure === 0 ? 0 : 1];
+  if (body.api_secret_clear) sets.push('api_secret=NULL');
+  else if (s(body.api_secret)) { sets.push('api_secret=?'); vals.push(encryptText(s(body.api_secret))); }
+  await dbRun(`UPDATE fw_devices SET ${sets.join(',')} WHERE id=?`, [...vals, id]);
+  bluemax.forget(id);
+}
+const FW_NET_COLS = ['cidr', 'name', 'fw_id', 'memo'];
+const fwVal = (c, v) => ['parent_id', 'fw_id', 'sort'].includes(c) ? (v === '' || v == null ? null : parseInt(v, 10)) : c === 'is_edge' ? (v ? 1 : 0) : s(v);
+
+app.get('/api/fw-config', authMiddleware, async (req, res) => {
+  try {
+    res.json({
+      devices: (await queryAll('SELECT * FROM fw_devices ORDER BY sort, id')).map(fwDevPublic),
+      networks: await queryAll('SELECT * FROM fw_networks ORDER BY fw_id, id'),
+    });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/fw-devices', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    if (!s(req.body?.name)) return res.status(400).json({ error: '방화벽 이름이 필요합니다' });
+    const r = await dbRun(`INSERT INTO fw_devices (${FW_DEV_COLS.join(',')}) VALUES (${FW_DEV_COLS.map(() => '?').join(',')})`, FW_DEV_COLS.map(c => fwVal(c, req.body[c])));
+    await saveFwApiCreds(r.insertId, req.body, req.user);
+    res.json({ id: r.insertId });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.put('/api/fw-devices/:id', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    if (String(req.body?.parent_id) === String(req.params.id)) return res.status(400).json({ error: '자기 자신을 상위 방화벽으로 지정할 수 없습니다' });
+    await dbRun(`UPDATE fw_devices SET ${FW_DEV_COLS.map(c => c + '=?').join(',')} WHERE id=?`, [...FW_DEV_COLS.map(c => fwVal(c, req.body[c])), req.params.id]);
+    await saveFwApiCreds(req.params.id, req.body, req.user);
+    bluemax.forget(req.params.id);
+    res.json({ success: true });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/fw-devices/:id', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    await dbRun('UPDATE fw_devices SET parent_id=NULL WHERE parent_id=?', [req.params.id]);
+    await dbRun('UPDATE fw_networks SET fw_id=NULL WHERE fw_id=?', [req.params.id]);
+    await dbRun('DELETE FROM fw_devices WHERE id=?', [req.params.id]);
+    res.json({ success: true });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/fw-networks', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    if (!s(req.body?.cidr)) return res.status(400).json({ error: '대역(IP/CIDR/도메인)이 필요합니다' });
+    const r = await dbRun(`INSERT INTO fw_networks (${FW_NET_COLS.join(',')}) VALUES (?,?,?,?)`, FW_NET_COLS.map(c => fwVal(c, req.body[c])));
+    res.json({ id: r.insertId });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.put('/api/fw-networks/:id', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    await dbRun(`UPDATE fw_networks SET ${FW_NET_COLS.map(c => c + '=?').join(',')} WHERE id=?`, [...FW_NET_COLS.map(c => fwVal(c, req.body[c])), req.params.id]);
+    res.json({ success: true });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/fw-networks/:id', authMiddleware, requireWrite, async (req, res) => {
+  try { await dbRun('DELETE FROM fw_networks WHERE id=?', [req.params.id]); res.json({ success: true }); }
+  catch(e) { res.status(500).json({ error: e.message }); }
+});
+
 // ── 그룹웨어 수집 계정 설정 API ──────────────────────────────
 // 비밀번호는 AES-256-GCM으로 암호화해서 저장 (키: GW_CRED_KEY 또는 JWT_SECRET)
 const CRED_KEY = crypto.createHash('sha256').update(process.env.GW_CRED_KEY || JWT_SECRET).digest();
@@ -518,6 +606,238 @@ async function setSetting(k, v, by) {
   await dbRun('INSERT INTO app_settings (k, v, updated_at, updated_by) VALUES (?,?,NOW(),?) ON DUPLICATE KEY UPDATE v=VALUES(v), updated_at=NOW(), updated_by=VALUES(updated_by)', [k, v, by || '']);
 }
 const GW_BOT_USER = process.env.GW_BOT_USER || 'gw-bot';
+
+// ── BLUEMAX NGF REST API (읽기 전용) ─────────────────────────────
+// 인증: 관리자 계정의 '외부 클라이언트 연동' Client ID/Secret → API 토큰(24시간)
+// 이 앱은 조회만 한다. (정책/객체 추가·적용 API는 호출하지 않음)
+const BM_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) KSM-construction-app';
+const bluemax = (() => {
+  const sessions = new Map();   // deviceId → { token, refresh, at }
+  const cache = new Map();      // deviceId:key → { at, data }
+  function baseOf(dev) {
+    let u = String(dev.api_url || '').trim() || (dev.mgmt_ip ? 'https://' + String(dev.mgmt_ip).trim() : '');
+    if (!u) throw new Error('API 주소(https://IP:포트)가 없습니다');
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    return u.replace(/\/+$/, '').replace(/\/api$/i, '');
+  }
+  function req(dev, method, path, { body, token, timeout = 15000 } = {}) {
+    const url = new URL(baseOf(dev) + '/api' + path);
+    const data = body !== undefined ? JSON.stringify(body) : null;
+    const lib = url.protocol === 'http:' ? require('http') : https;
+    return new Promise((resolve, reject) => {
+      const r = lib.request(url, {
+        method, timeout,
+        rejectUnauthorized: !(dev.api_insecure ?? 1),   // 자체 서명 인증서 장비 허용 (장비별 설정)
+        headers: {
+          'User-Agent': BM_UA, 'Accept': 'application/json', 'Content-Type': 'application/json', 'Accept-Language': 'ko',
+          ...(token ? { Authorization: token } : {}),
+          ...(data ? { 'Content-Length': Buffer.byteLength(data) } : {}),
+        },
+      }, res => {
+        const chunks = [];
+        res.on('data', c => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let j = null; try { j = JSON.parse(text); } catch (e) {}
+          resolve({ status: res.statusCode, json: j, text });
+        });
+      });
+      r.on('timeout', () => r.destroy(new Error(`응답 시간 초과 (${url.host})`)));
+      r.on('error', e => reject(new Error(`${url.host} 연결 실패: ${e.code || ''} ${e.message}`.trim())));
+      if (data) r.write(data);
+      r.end();
+    });
+  }
+  const errMsg = (r) => (r.json && (r.json.message || r.json.dev_t)) ? `${r.json.message || r.json.dev_t} (code ${r.json.code}, HTTP ${r.status})` : `HTTP ${r.status} ${String(r.text || '').slice(0, 200)}`;
+  async function loadDev(id) {
+    const d = await queryOne('SELECT * FROM fw_devices WHERE id=?', [id]);
+    if (!d) throw new Error('방화벽을 찾을 수 없습니다');
+    if (!d.api_client_id || !d.api_secret) throw new Error('API Client ID/Secret이 등록되지 않았습니다');
+    return d;
+  }
+  async function login(dev) {
+    // 연동 전용 계정 사용 전제: 이전 세션이 남아 있어도 force로 새로 로그인
+    const r = await req(dev, 'POST', '/au/external/login', { body: { ext_clnt_id: dev.api_client_id, ext_clnt_secret: decryptText(dev.api_secret), lang: 'ko', force: 1 } });
+    if (r.status !== 200 || r.json?.code !== 'ok') throw new Error('로그인 실패: ' + errMsg(r));
+    const s = { token: r.json.result.api_token, refresh: r.json.result.refresh_token, at: Date.now() };
+    sessions.set(String(dev.id), s);
+    return s;
+  }
+  async function call(id, method, path, body) {
+    const dev = typeof id === 'object' ? id : await loadDev(id);
+    let s = sessions.get(String(dev.id));
+    if (s && Date.now() - s.at > 20 * 3600e3) {   // 24시간 만료 전 갱신
+      const r = await req(dev, 'PUT', '/au/external/refresh-token', { token: s.refresh }).catch(() => null);
+      if (r && r.status === 200 && r.json?.code === 'ok') { s = { token: r.json.result.api_token, refresh: r.json.result.refresh_token, at: Date.now() }; sessions.set(String(dev.id), s); }
+      else s = null;
+    }
+    if (!s) s = await login(dev);
+    let r = await req(dev, method, path, { body, token: s.token });
+    if (r.status === 401) { s = await login(dev); r = await req(dev, method, path, { body, token: s.token }); }
+    if (r.status !== 200 || (r.json && r.json.code && r.json.code !== 'ok')) {
+      const e = new Error(`${method} ${path}: ${errMsg(r)}`); e.status = r.status; e.code = r.json?.code; throw e;
+    }
+    return r.json ? r.json.result : r.text;
+  }
+  async function cached(id, key, ttlMs, fn) {
+    const k = id + ':' + key, c = cache.get(k);
+    if (c && Date.now() - c.at < ttlMs) return c.data;
+    const data = await fn();
+    cache.set(k, { at: Date.now(), data });
+    return data;
+  }
+  function forget(id) {
+    sessions.delete(String(id));
+    for (const k of [...cache.keys()]) if (k.startsWith(id + ':')) cache.delete(k);
+  }
+  return { call, cached, forget, loadDev };
+})();
+
+const BM_ZONE = { 0: '없음', 1: '내부', 2: '외부', 3: 'DMZ', 4: 'HA', 5: 'Any' };
+const BM_PROTO = { 1: 'static', 2: 'direct', 3: 'RIP', 4: 'BGP', 5: 'OSPF', 6: 'RIPng', 7: 'OSPFv3', 8: 'RADVD' };
+const ipToN = ip => String(ip).split('.').reduce((a, b) => a * 256 + (+b), 0);
+const nToIp = n => [24, 16, 8, 0].map(sh => Math.floor(n / 2 ** sh) % 256).join('.');
+const maskBits = m => { if (m === '' || m == null) return null; if (/^\d+$/.test(String(m))) return +m; let n = ipToN(m), b = 0; while (n & 0x80000000) { b++; n = (n << 1) >>> 0; } return b; };
+const netOf = (ip, bits) => { const size = 2 ** (32 - bits); return nToIp(Math.floor(ipToN(ip) / size) * size) + '/' + bits; };
+
+app.post('/api/fw-devices/:id/api-test', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    bluemax.forget(req.params.id);
+    const t = await bluemax.call(req.params.id, 'GET', '/co/current-time');
+    res.json({ ok: true, current_time: t?.current_time || t });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// 인터페이스·라우팅·주소 객체 → 대역 후보
+app.get('/api/fw-devices/:id/discover', authMiddleware, requireWrite, async (req, res) => {
+  const id = req.params.id, out = { interfaces: [], routes: [], objects: [], errors: [], raw: {} };
+  const want = req.query.raw === '1';
+  try {
+    const dev = await bluemax.loadDev(id);
+    // 1) 인터페이스 (하위 children 포함)
+    try {
+      const list = await bluemax.call(dev, 'GET', '/sm/interfaces');
+      if (want) out.raw.interfaces = list;
+      const walk = (arr, parent) => (arr || []).forEach(f => {
+        const ips = [];
+        if (f.ipaddress && f.netmask != null && f.netmask !== '') ips.push([f.ipaddress, f.netmask]);
+        for (const a of f.mode?.ipv4?.address || []) if (a.ipaddress) ips.push([a.ipaddress, a.netmask]);
+        const seen = new Set();
+        for (const [ip, m] of ips) {
+          const bits = maskBits(m); if (bits == null || bits > 32 || ip === '0.0.0.0') continue;
+          const cidr = netOf(ip, bits); if (seen.has(cidr)) continue; seen.add(cidr);
+          out.interfaces.push({ cidr, ifc: f.name || f.id || parent || '', ip, zone: BM_ZONE[f.zone] || '', desc: f.desc || '', up: f.link_up });
+        }
+        if (Array.isArray(f.children)) walk(f.children, f.name);
+      });
+      walk(Array.isArray(list) ? list : list?.list || list?.children || []);
+    } catch (e) { out.errors.push('인터페이스: ' + e.message); }
+    // 2) 라우팅 현황 (전체 프로토콜, 페이지 반복)
+    try {
+      for (let page = 1; page <= 20; page++) {
+        const r = await bluemax.call(dev, 'GET', `/sm/routing-status/routings?max_page=500&page=${page}`);
+        if (want && page === 1) out.raw.routes = r;
+        const rows = r?.rlist || (Array.isArray(r) ? r : []);
+        for (const x of rows) {
+          let dest = String(x.dest || '');
+          if (!dest.includes('/') && x.dest_mask != null) dest += '/' + x.dest_mask;
+          if (!dest.includes('/')) dest += '/32';
+          if (dest === '0.0.0.0/0') continue;
+          const gw = (x.gw || [])[0] || {};
+          out.routes.push({ cidr: dest, proto: BM_PROTO[x.protocol] || String(x.protocol || ''), gw: gw.addr || '', ifc: gw.ifc_name || '', type: x.route_type });
+        }
+        if (!rows.length || !r?.count || page * 500 >= r.count) break;
+      }
+    } catch (e) { out.errors.push('라우팅: ' + e.message); }
+    // 3) 주소 객체 (네트워크·호스트) — 이름을 별칭으로 쓰기 위함
+    for (const kind of ['network', 'host']) {
+      try {
+        const list = await bluemax.call(dev, 'GET', `/op/${kind}/4/objects`);
+        if (want) out.raw[kind] = Array.isArray(list) ? list.slice(0, 5) : list;
+        for (const o of Array.isArray(list) ? list : []) {
+          const l = o.ip_list || {};
+          let cidr = '';
+          if (kind === 'network') cidr = o.addr_obj_type === 3 ? `${l.ip_info1}~${l.ip_info2}` : (l.ip_info1 ? `${l.ip_info1}/${maskBits(l.ip_info2) ?? l.ip_info2}` : '');
+          else cidr = l.ip_info1 || o.ip || (Array.isArray(o.ip_list) ? o.ip_list.map(x => x.ip_info1 || x.ip).filter(Boolean).join(', ') : '');
+          if (cidr) out.objects.push({ kind, name: o.name, cidr, zone: BM_ZONE[o.zone] || '', desc: o.desc || '', used: !!o.ref?.fw_ref });
+        }
+      } catch (e) { out.errors.push(`${kind === 'network' ? '네트워크' : '호스트'} 객체: ` + e.message); }
+    }
+    res.json(out);
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// 선택한 후보를 대역으로 일괄 등록
+app.post('/api/fw-devices/:id/import-networks', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    const rows = await queryAll('SELECT id, cidr, name FROM fw_networks WHERE fw_id=?', [req.params.id]);
+    const have = new Map(rows.map(r => [r.cidr.trim(), r]));
+    let added = 0, renamed = 0;
+    for (const it of items) {
+      const cidr = s(it.cidr); if (!cidr) continue;
+      const ex = have.get(cidr);
+      // 이미 있는 대역: 선택한 이름(예: 주소 객체 이름)으로 바꿔 별칭으로 쓰이게 함
+      if (ex) { if (s(it.name) && s(it.name) !== ex.name) { await dbRun('UPDATE fw_networks SET name=? WHERE id=?', [s(it.name), ex.id]); renamed++; } continue; }
+      const ins = await dbRun('INSERT INTO fw_networks (cidr, name, fw_id, memo) VALUES (?,?,?,?)', [cidr, s(it.name), req.params.id, s(it.memo)]);
+      have.set(cidr, { id: ins.insertId, cidr, name: s(it.name) }); added++;
+    }
+    res.json({ added, renamed });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// 요청 줄이 현재 정책으로 허용되는지 확인 (방화벽의 '적용 정책 검색' 기능, 읽기 전용)
+// body: { checks: [{ key, src, dst, proto: 'TCP'|'UDP'|'ICMP', port }] }  — src/dst는 대표 IPv4 한 개
+app.post('/api/fw-devices/:id/rule-check', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const id = req.params.id, dev = await bluemax.loadDev(id);
+    const checks = (Array.isArray(req.body?.checks) ? req.body.checks : []).slice(0, 100);
+    const protos = await bluemax.cached(id, 'protocols', 3600e3, () => bluemax.call(dev, 'GET', '/op/service/protocols'));
+    const protoId = name => (protos || []).find(p => String(p.name).toUpperCase() === name)?.prtc_obj_id
+      ?? (protos || []).find(p => p.prtc === ({ TCP: 6, UDP: 17, ICMP: 1 })[name])?.prtc_obj_id;
+    const ifcs = await bluemax.cached(id, 'interfaces', 600e3, () => bluemax.call(dev, 'GET', '/sm/interfaces').catch(() => []));
+    const ifZone = {};
+    const walk = arr => (arr || []).forEach(f => { if (f.name) ifZone[f.name] = f.zone; walk(f.children); });
+    walk(Array.isArray(ifcs) ? ifcs : []);
+    const rules = await bluemax.cached(id, 'rules', 120e3, () => bluemax.call(dev, 'GET', '/po/fw/4/rules').catch(() => []));
+    const ruleById = Object.fromEntries((Array.isArray(rules) ? rules : []).filter(r => r.fw_rule_id != null).map(r => [r.fw_rule_id, r]));
+    const nowT = await bluemax.call(dev, 'GET', '/co/current-time').then(r => String(r?.current_time || '').slice(0, 19)).catch(() => '');
+    const time = nowT || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 19).replace('T', ' ');
+    const ACTION = { 1: '허용', 2: '거부', 3: '거절(ICMP)', 4: '거절(Reset)' };
+    const results = [];
+    for (const c of checks) {
+      const r = { key: c.key };
+      try {
+        const proto = String(c.proto || 'TCP').toUpperCase(), pid = protoId(proto);
+        if (pid == null) throw new Error(`프로토콜 ${proto}를 장비에서 찾지 못함`);
+        // 유입 Zone: 출발지 IP가 어느 인터페이스 쪽인지 장비의 라우팅으로 판단
+        let zone = 1;
+        try {
+          const lk = await bluemax.call(dev, 'GET', '/sm/routing-status/lookup-route?q=' + encodeURIComponent(`dest_addr=${c.src}`));
+          if (lk?.gw_ifc_name && ifZone[lk.gw_ifc_name] in BM_ZONE && ifZone[lk.gw_ifc_name] >= 1 && ifZone[lk.gw_ifc_name] <= 3) zone = ifZone[lk.gw_ifc_name];
+          r.in_ifc = lk?.gw_ifc_name || '';
+        } catch (e) {}
+        r.zone = BM_ZONE[zone];
+        const body = { zone, protocol: pid, src: c.src, dst: c.dst, time };
+        if (proto !== 'ICMP' || c.port != null) body.dst_port = +(c.port || 0);
+        if (proto !== 'ICMP') body.src_port = 50000;
+        let hits;
+        try { hits = await bluemax.call(dev, 'POST', '/po/fw/4/apply-rules/search', body); }
+        catch (e) { if (e.status === 400) hits = await bluemax.call(dev, 'POST', '/po/fw/4/apply-rules/search', { ...body, vlan: 1, app: '' }); else throw e; }
+        const hit = (Array.isArray(hits) ? hits : [])[0];
+        if (!hit) { r.verdict = 'none'; }
+        else {
+          const rule = ruleById[hit.fw_rule_id] || {};
+          r.rule = { id: hit.fw_rule_id, seq: hit.seq, name: rule.name || '', action: ACTION[rule.action] || '', use: rule.use, desc: rule.desc || '' };
+          r.verdict = rule.action === 1 ? 'allow' : rule.action ? 'deny' : 'matched';
+        }
+      } catch (e) { r.verdict = 'error'; r.error = e.message; }
+      results.push(r);
+    }
+    res.json({ results, checked_at: time });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
 
 // 계정 목록: app_settings 'gw_accounts' = [{ gw_id, pw (암호화), enabled, updated_at, updated_by }]
 // (이전 단일 계정 gw_id/gw_pw가 있으면 목록으로 옮김)
@@ -2500,6 +2820,7 @@ const BACKUP_TABLES = [
   'net_devices',
   'floorplans', 'cables',                        // 선번 관리 (도면·핀)
   'gw_inbox', 'gw_doc_status', 'app_settings',   // GW 접수함, 결재 상태, 설정(그룹웨어 수집 계정 등)
+  'fw_devices', 'fw_networks',                   // 방화벽 구성 (방화벽 장비, 대역)
 ];
 
 app.get('/api/backup/export', authMiddleware, requireAdmin, async (req, res) => {

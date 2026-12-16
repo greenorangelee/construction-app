@@ -503,6 +503,22 @@
     .dl-pick-menu label { display:flex; align-items:center; gap:8px; padding:7px 8px; border-radius:6px; font-size:12px; color:#374151; cursor:pointer; white-space:nowrap; }
     .dl-pick-menu label:hover { background:#f9fafb; }
     .dl-pick-menu input { width:14px; height:14px; accent-color:#c0392b; }
+    .fwc-form { margin-top:12px; padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#fafafa; }
+    .fwc-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .fwc-grid label { display:flex; flex-direction:column; gap:4px; font-size:11.5px; color:#6b7280; font-weight:600; }
+    .fwc-node { display:flex; align-items:center; gap:8px; padding:7px 10px; border:1px solid #f3f4f6; border-radius:8px; margin-bottom:5px; background:#fff; font-size:13px; }
+    .fwc-node .meta { font-size:11px; color:#9ca3af; }
+    .fwc-kind { font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:9px; white-space:nowrap; }
+    .fwc-k-메인 { background:#fee2e2; color:#b91c1c; } .fwc-k-서버팜 { background:#ede9fe; color:#6d28d9; } .fwc-k-Azure { background:#dbeafe; color:#1d4ed8; }
+    .fwc-k-지사VPN { background:#dcfce7; color:#15803d; } .fwc-k-기타 { background:#f3f4f6; color:#4b5563; }
+    .fwa-card { border:1px solid #e5e7eb; border-radius:10px; margin-bottom:14px; overflow:hidden; }
+    .fwa-head { display:flex; align-items:center; gap:8px; padding:10px 14px; background:#f9fafb; border-bottom:1px solid #e5e7eb; flex-wrap:wrap; }
+    .fwa-role { font-size:10.5px; padding:1px 6px; border-radius:8px; background:#f3f4f6; color:#4b5563; white-space:nowrap; }
+    .fwa-role.r-출발 { background:#fef3c7; color:#92400e; } .fwa-role.r-도착 { background:#dbeafe; color:#1e40af; } .fwa-role.r-경유 { background:#ede9fe; color:#5b21b6; } .fwa-role.r-인터넷 { background:#fee2e2; color:#991b1b; }
+    .fwa-chip { display:inline-flex; align-items:center; gap:3px; font-size:10.5px; padding:1px 7px; border-radius:9px; background:#f3f4f6; color:#374151; margin:2px 3px 0 0; white-space:nowrap; }
+    .fwa-chip.warn { background:#fef3c7; color:#92400e; }
+    .fwv { display:inline-block; font-size:11px; font-weight:700; padding:2px 7px; border-radius:9px; white-space:nowrap; }
+    .fwv-allow { background:#dcfce7; color:#15803d; } .fwv-deny { background:#fee2e2; color:#b91c1c; } .fwv-none { background:#e0e7ff; color:#3730a3; } .fwv-error { background:#f3f4f6; color:#6b7280; }
     .sp-cards { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
     @media (max-width: 1000px) { .sp-cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     .sp-card { background:#fff; border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; box-shadow:0 1px 4px rgba(0,0,0,0.06); }
@@ -2295,6 +2311,7 @@
       <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip">🖥️ IP 대장</button>
       <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices">🔌 네트워크 장비</button>
       <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw">🔥 방화벽 정책요청</button>
+      <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg">🧱 방화벽 구성</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox">📬 공사 요청함</button>
@@ -2608,6 +2625,7 @@
         <button class="nav-tab active" onclick="switchTab('ip')" id="tab-ip-ip">🖥️ IP 대장</button>
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-ip">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-ip">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-ip">🧱 방화벽 구성</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-ip">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-ip">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-ip">📬 공사 요청함</button>
@@ -2826,6 +2844,7 @@
         <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-c">🖥️ IP 대장</button>
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-c">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-c">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-c">🧱 방화벽 구성</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-c">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-c">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-c">📬 공사 요청함</button>
@@ -3087,6 +3106,7 @@
         <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-d">🖥️ IP 대장</button>
         <button class="nav-tab active" onclick="switchTab('devices')" id="tab-devices-d">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-d">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-d">🧱 방화벽 구성</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-d">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-d">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-d">📬 공사 요청함</button>
@@ -3489,6 +3509,7 @@
         <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-incident">🖥️ IP 대장</button>
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-incident">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-incident">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-incident">🧱 방화벽 구성</button>
         <button class="nav-tab active" onclick="switchTab('incident')" id="tab-incident-incident">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-incident">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-incident">📬 공사 요청함</button>
@@ -3717,6 +3738,7 @@
         <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-conreq">🖥️ IP 대장</button>
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-conreq">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-conreq">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-conreq">🧱 방화벽 구성</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-conreq">🚨 장애 이력</button>
         <button class="nav-tab active" onclick="switchTab('conreq')" id="tab-conreq-conreq">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-conreq">📬 공사 요청함</button>
@@ -3983,6 +4005,7 @@
         <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-conbox">🖥️ IP 대장</button>
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-conbox">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-conbox">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-conbox">🧱 방화벽 구성</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-conbox">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-conbox">📋 공사 요청</button>
         <button class="nav-tab active" onclick="switchTab('conbox')" id="tab-conbox-conbox">📬 공사 요청함</button>
@@ -4054,6 +4077,7 @@
         <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-spend">🖥️ IP 대장</button>
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-spend">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-spend">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-spend">🧱 방화벽 구성</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-spend">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-spend">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-spend">📬 공사 요청함</button>
@@ -4125,6 +4149,7 @@
         <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-gwinbox">🖥️ IP 대장</button>
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-gwinbox">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-gwinbox">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-gwinbox">🧱 방화벽 구성</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-gwinbox">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-gwinbox">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-gwinbox">📬 공사 요청함</button>
@@ -4189,6 +4214,153 @@
   </div>
 </div>
 
+<!-- ─── 방화벽 구성 페이지 ─── -->
+<div id="fwcfgPage" style="display:none">
+  <header class="header">
+    <div class="header-left">
+      <div class="logo">KSM</div>
+      <span class="header-title">네트워크 공사 이력 관리 시스템</span>
+      <nav class="header-nav">
+        <button class="nav-tab" onclick="switchTab('main')" id="tab-main-fwcfg">🏗️ 공사 이력</button>
+        <button class="nav-tab" onclick="switchTab('cable')" id="tab-cable-fwcfg">🗺️ 선번 관리</button>
+        <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-fwcfg">🖥️ IP 대장</button>
+        <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-fwcfg">🔌 네트워크 장비</button>
+        <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-fwcfg">🔥 방화벽 정책요청</button>
+        <button class="nav-tab active" onclick="switchTab('fwcfg')" id="tab-fwcfg-fwcfg">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-fwcfg">🚨 장애 이력</button>
+        <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-fwcfg">📋 공사 요청</button>
+        <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-fwcfg">📬 공사 요청함</button>
+        <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-fwcfg">📥 GW 접수 <span class="gwinbox-count"></span></button>
+        <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-fwcfg">💰 지출 현황</button>
+        <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-fwcfg">⚙️ 설정</button>
+      </nav>
+    </div>
+    <div class="header-actions">
+      <div class="header-user">
+        <span class="header-user-name" id="headerUserName"></span>
+        <span class="header-user-role" id="headerUserRole"></span>
+        <button class="logout-btn" onclick="doLogout()">로그아웃</button>
+      </div>
+    </div>
+  </header>
+  <div class="container">
+    <div class="sp-box" style="background:#fffbeb;border-color:#fde68a">
+      <div style="font-size:12.5px;color:#78350f;line-height:1.7">
+        <b>🧱 방화벽 구성</b> — 방화벽을 <b>상위 방화벽</b>으로 이어서 등록하고(예: 서버팜·Azure·지사 VPN → 메인), 각 방화벽 아래 <b>대역</b>을 등록하면
+        방화벽 정책 요청서의 출발지·목적지를 보고 <b>어느 방화벽에 어떤 정책을 넣어야 하는지</b> 정리해 줍니다.
+        인터넷으로 나가는 방화벽은 <b>인터넷 경계</b>로 표시하세요. 대역 칸에는 <code>172.16.0.0/16</code>, <code>10.1.1.5</code>, <code>10.1.1.1~10.1.1.50</code>, <code>ksm.co.kr</code>(도메인)을 쉼표로 여러 개 넣을 수 있고,
+        <b>이름</b>은 요청서의 '사용자대역(VPN 포함)' 같은 글자를 찾는 별칭으로도 쓰입니다.
+      </div>
+    </div>
+
+    <div class="sp-grid" style="grid-template-columns:1fr 1fr">
+      <div class="sp-box">
+        <div class="sp-box-title" style="display:flex;justify-content:space-between;align-items:center">🧱 방화벽 <button class="btn btn-primary btn-sm fwc-w" onclick="openFwDevForm()">+ 방화벽 추가</button></div>
+        <div id="fwDevTree"></div>
+        <div id="fwDevForm" class="fwc-form" style="display:none">
+          <input type="hidden" id="fd-id" />
+          <div class="fwc-grid">
+            <label>이름<input id="fd-name" placeholder="예) 메인 방화벽" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+            <label>종류<select id="fd-kind" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"><option>메인</option><option>서버팜</option><option>Azure</option><option>지사 VPN</option><option>기타</option></select></label>
+            <label>제조사/모델<input id="fd-vendor" placeholder="예) Bluemax NGF" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+            <label>관리 IP<input id="fd-mgmt_ip" placeholder="예) 172.16.0.1" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+            <label>상위 방화벽<select id="fd-parent_id" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"></select></label>
+            <label style="flex-direction:row;align-items:center;gap:6px;margin-top:18px"><input type="checkbox" id="fd-is_edge" style="width:16px;height:16px;accent-color:#c0392b" />인터넷 경계 방화벽</label>
+            <label>API 연동<select id="fd-api_type" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" onchange="fwApiFieldsToggle()"><option value="">없음</option><option>Bluemax OpenAPI</option><option>Azure Firewall</option><option>기타</option></select></label>
+            <label>API 주소<input id="fd-api_url" placeholder="https://172.16.0.1:443 (비우면 관리 IP)" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+            <div id="fd-api-box" style="grid-column:1/-1;display:none;padding:10px;border:1px dashed #cbd5e1;border-radius:8px;background:#fff">
+              <div style="font-size:11.5px;color:#64748b;margin-bottom:8px;line-height:1.6">🔒 Bluemax GUI → 관리자 편집 → <b>외부 클라이언트 연동</b>에서 발급한 값을 넣으세요. <b>읽기 전용 계정</b>을 권장하며, 이 앱은 조회 API만 호출합니다. (관리자만 변경 가능 · 암호화 저장)</div>
+              <div class="fwc-grid">
+                <label>Client ID<input id="fd-api_client_id" autocomplete="off" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+                <label>Client Secret<input id="fd-api_secret" type="password" autocomplete="new-password" placeholder="" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+                <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="fd-api_insecure" style="width:16px;height:16px" />자체 서명 인증서 허용</label>
+              </div>
+            </div>
+            <label style="grid-column:1/-1">메모<input id="fd-memo" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:10px">
+            <button class="btn btn-outline btn-sm" onclick="document.getElementById('fwDevForm').style.display='none'">취소</button>
+            <button class="btn btn-primary btn-sm" onclick="saveFwDev()">저장</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sp-box">
+        <div class="sp-box-title">🔎 IP 조회 <span style="font-size:11px;font-weight:400;color:#9ca3af">· 주소가 어느 대역·방화벽 아래인지 확인</span></div>
+        <div style="display:flex;gap:6px">
+          <input id="fwLookupIp" placeholder="예) 172.30.19.4 또는 ksm.co.kr" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:1" onkeydown="if(event.key==='Enter')fwLookup()" />
+          <button class="btn btn-outline btn-sm" onclick="fwLookup()">조회</button>
+        </div>
+        <div id="fwLookupResult" style="margin-top:10px;font-size:12.5px"></div>
+        <div class="sp-box-title" style="margin-top:18px">🧪 직접 분석</div>
+        <div style="font-size:11px;color:#9ca3af;margin-bottom:6px">한 줄에 하나씩: <code>출발지 → 목적지 : 포트</code> (예: <code>10.210.8.0/24 → 172.16.2.134 : 5175</code>)</div>
+        <textarea id="fwManualRules" rows="4" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%;font-family:'JetBrains Mono',monospace"></textarea>
+        <div style="text-align:right;margin-top:6px"><button class="btn btn-outline btn-sm" onclick="fwManualAnalyze()">🧭 분석</button></div>
+      </div>
+    </div>
+
+    <div class="sp-box">
+      <div class="sp-box-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>🌐 대역 <span id="fwNetCount" style="font-size:12px;font-weight:400;color:#9ca3af"></span></span>
+        <select id="fwNetFilter" onchange="renderFwNets()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"><option value="">전체 방화벽</option></select>
+      </div>
+      <table class="sp-table" id="fwNetTable"></table>
+      <div class="fwc-w" style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center">
+        <input id="fn-cidr" placeholder="대역 (172.16.0.0/16, 10.1.1.5, ksm.co.kr …)" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:2;min-width:220px" />
+        <input id="fn-name" placeholder="이름/별칭 (예: 본사 사무망)" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:1;min-width:140px" />
+        <select id="fn-fw_id" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;min-width:140px"></select>
+        <input id="fn-memo" placeholder="메모" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:1;min-width:100px" />
+        <button class="btn btn-primary btn-sm" onclick="addFwNet()">+ 대역 추가</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 방화벽에서 대역 가져오기 -->
+<div class="modal-overlay" id="fwDiscModal">
+  <div class="modal" style="max-width:1000px;width:95vw">
+    <div class="modal-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div><div class="modal-title" id="fwDiscTitle">📥 방화벽에서 대역 가져오기</div><div style="font-size:12px;color:#6b7280;margin-top:2px">인터페이스·라우팅·주소 객체를 읽어 왔습니다. 이 방화벽 아래 대역으로 등록할 항목을 고르세요.</div></div>
+      <button class="modal-close" onclick="closeModal('fwDiscModal')">✕</button>
+    </div>
+    <div class="modal-body" style="max-height:68vh;overflow:auto">
+      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
+        <button class="btn btn-outline btn-sm fwdisc-tab" data-k="interfaces" onclick="setFwDiscTab('interfaces')">인터페이스</button>
+        <button class="btn btn-outline btn-sm fwdisc-tab" data-k="routes" onclick="setFwDiscTab('routes')">라우팅</button>
+        <button class="btn btn-outline btn-sm fwdisc-tab" data-k="objects" onclick="setFwDiscTab('objects')">주소 객체</button>
+        <input id="fwDiscSearch" placeholder="검색" oninput="renderFwDisc()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;margin-left:auto;width:200px" />
+      </div>
+      <div id="fwDiscErr"></div>
+      <table class="sp-table" id="fwDiscTable"></table>
+    </div>
+    <div class="modal-footer" style="display:flex;justify-content:space-between;align-items:center">
+      <span id="fwDiscSel" style="font-size:12px;color:#6b7280"></span>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-outline" onclick="closeModal('fwDiscModal')">닫기</button>
+        <button class="btn btn-primary" onclick="importFwDisc()">선택 항목 대역으로 등록</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 방화벽 정책 분석 결과 -->
+<div class="modal-overlay" id="fwAnaModal">
+  <div class="modal" style="max-width:1100px;width:95vw">
+    <div class="modal-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div><div class="modal-title" id="fwAnaTitle">🧭 방화벽 정책 분석</div><div id="fwAnaSub" style="font-size:12px;color:#6b7280;margin-top:2px"></div></div>
+      <button class="modal-close" onclick="closeModal('fwAnaModal')">✕</button>
+    </div>
+    <div class="modal-body" id="fwAnaBody" style="max-height:72vh;overflow:auto"></div>
+    <div class="modal-footer" style="display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:11px;color:#9ca3af">방화벽 API를 연동하면 여기서 승인 후 자동 반영할 수 있게 확장할 예정입니다</span>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-outline" disabled title="방화벽 API 연동 후 사용 가능">✅ 승인 후 자동 적용 (준비 중)</button>
+        <button class="btn btn-outline" onclick="closeModal('fwAnaModal')">닫기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ─── 방화벽 정책요청 페이지 ─── -->
 <div id="firewallPage" style="display:none">
   <header class="header">
@@ -4201,6 +4373,7 @@
         <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-fw">🖥️ IP 대장</button>
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-fw">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-fw">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-fw">🧱 방화벽 구성</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-fw">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-fw">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-fw">📬 공사 요청함</button>
@@ -4363,6 +4536,7 @@
         <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-s">🖥️ IP 대장</button>
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-s">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-s">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-s">🧱 방화벽 구성</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-s">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-s">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-s">📬 공사 요청함</button>
@@ -5562,6 +5736,7 @@ async function loadGwInbox() {
   const st = document.getElementById('gwinboxStatusFilter').value;
   try {
     await loadGwStatus();
+    if (gwInboxKind === 'firewall') await loadFwCfgData();
     gwInboxRows = await api('GET', `/api/gw-inbox?kind=${gwInboxKind}&status=${encodeURIComponent(st)}`);
   } catch (e) { gwInboxRows = []; showToast('GW 접수 목록 오류: ' + e.message, true); }
   renderGwInbox();
@@ -5598,13 +5773,14 @@ function renderGwInbox() {
     else if (r.status === 'approved' && r.construction_id) actions = r.kind === 'firewall'
       ? `<button class="btn btn-outline btn-sm" onclick="switchTab('fw')">방화벽 정책 보기</button>`
       : `<button class="btn btn-outline btn-sm" onclick="switchTab('main');showDetail(${r.construction_id})">공사 보기</button>`;
+    if (r.kind === 'firewall') actions = `<button class="btn btn-outline btn-sm" onclick="openGwInboxFwAnalysis(${r.id})">🧭 정책 분석</button> ` + actions;
     const who = r.decided_by ? `<div style="font-size:10px;color:#9ca3af;margin-top:2px">${gwEsc(r.decided_by)} ${gwEsc(String(r.decided_at || '').slice(5, 10))}</div>` : '';
     return `<tr>
       <td style="white-space:nowrap">${gwEsc(d.req_date || '-')}</td>
       <td>${gwEsc(d.corp || '-')}</td>
       <td style="white-space:nowrap">${gwEsc(d.dept || '-')}</td>
       <td style="white-space:nowrap">${gwEsc(d.requester || '-')}</td>
-      <td><div style="font-weight:600;color:#1a1a1a;margin-bottom:4px">${gwEsc(d.work_name || d.title || '-')}</div><div class="memo" style="color:#6b7280;font-size:11px;white-space:pre-line;max-width:420px">${gwEsc((d.memo || '').replace(/\n*\[GW 자동등록\][^\n]*$/, '').slice(0, 400))}</div></td>
+      <td><div style="font-weight:600;color:#1a1a1a;margin-bottom:4px">${gwEsc(d.work_name || d.title || '-')}</div>${r.kind === 'firewall' ? `<div style="margin-bottom:4px">${fwAnalysisChips(gwInboxFwRules(r))}</div>` : ''}<div class="memo" style="color:#6b7280;font-size:11px;white-space:pre-line;max-width:420px">${gwEsc((d.memo || '').replace(/\n*\[GW 자동등록\][^\n]*$/, '').slice(0, 400))}</div></td>
       <td style="font-size:12px;white-space:nowrap">${r.kind === 'firewall' ? gwEsc([d.period_from, d.period_to].filter(Boolean).join(' ~ ') || '-') : (items || '-')}</td>
       <td style="white-space:nowrap">${(() => {
         const url = d.doc_url || (r.doc_id ? `${GW_BASE}/ubiWare/ware/approval/apprView.html?docId=${r.doc_id}&fId=DocList&from=DocList&folderId=` : '');
@@ -5817,6 +5993,474 @@ function showSpendMissing() {
   document.getElementById('spDetailTitle').innerHTML = `❓ ${year}년 금액 미확인 품의서 <span style="font-size:12px;font-weight:400;color:#6b7280">${missing.length}건 — 합계에 포함되지 않음</span>`;
   document.getElementById('spDetailTable').innerHTML = missing.length ? spDetailTable(missing.sort((a, b) => a.month - b.month), false) : '<tbody><tr><td style="text-align:center;color:#9ca3af;padding:16px">없습니다</td></tr></tbody>';
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ── 방화벽 정책 분석 엔진 (브라우저/Node 공용, 순수 함수) ──────────────────────────
+// 대역 등록: { cidr: '172.16.0.0/16' | '10.1.1.5' | '10.1.1.1~10.1.1.20' | 'ksm.co.kr'(도메인), name, fw_id }
+// 방화벽: { id, name, kind, parent_id, is_edge }  → 상위 방화벽으로 이어진 트리. 인터넷은 is_edge 방화벽(없으면 최상위) 바깥.
+const FWA = (() => {
+  const ip2n = ip => { const p = String(ip).trim().split('.'); if (p.length !== 4 || p.some(x => !/^\d{1,3}$/.test(x) || +x > 255)) return null; return ((+p[0] << 24) >>> 0) + (+p[1] << 16) + (+p[2] << 8) + (+p[3]); };
+  const n2ip = n => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+  const isPrivate = n => (n >>> 24) === 10 || (n >>> 20) === (172 << 4 | 1) || (n >>> 16) === (192 << 8 | 168) || (n >>> 24) === 127 || (n >>> 16) === (169 << 8 | 254) || ((n >>> 22) === ((100 << 2) | 1));   // 100.64/10 CGNAT
+
+  // 문자열 하나 → 범위 {from,to} | 도메인 | any | null
+  function parseAddr(tok) {
+    let t = String(tok || '').trim().replace(/\(.*?\)$/, '').trim();
+    if (!t) return null;
+    if (/^(any|all|\*|전체)$/i.test(t)) return { any: true, text: tok };
+    let m = t.match(/^(\d{1,3}(?:\.\d{1,3}){3})\s*\/\s*(\d{1,2})$/);
+    if (m) { const n = ip2n(m[1]), b = +m[2]; if (n == null || b > 32) return null; const mask = b === 0 ? 0 : (~0 << (32 - b)) >>> 0; const from = (n & mask) >>> 0; return { from, to: (from | (~mask >>> 0)) >>> 0, bits: b, text: tok }; }
+    m = t.match(/^(\d{1,3}(?:\.\d{1,3}){3})\s*[~\-]\s*(\d{1,3}(?:\.\d{1,3}){3}|\d{1,3})$/);
+    if (m) { const a = ip2n(m[1]); let b = m[2].includes('.') ? ip2n(m[2]) : ip2n(m[1].replace(/\d+$/, m[2])); if (a == null || b == null) return null; return { from: Math.min(a, b), to: Math.max(a, b), text: tok }; }
+    const n = ip2n(t); if (n != null) return { from: n, to: n, bits: 32, text: tok };
+    if (/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i.test(t)) return { domain: t.toLowerCase(), text: tok };
+    return null;
+  }
+  // 칸 하나(여러 주소가 쉼표·줄바꿈·/ 로 섞일 수 있음) → 주소 목록 (못 읽은 글자는 unknown)
+  function splitAddrs(text) {
+    const raw = String(text || '').replace(/\r/g, '');
+    const parts = raw.split(/[,\n;]|\s{2,}|\s+\/\s+/).map(x => x.trim()).filter(Boolean);
+    return parts.map(p => parseAddr(p) || { unknown: true, text: p });
+  }
+  // 포트 칸 → ['TCP/443', 'TCP/80', 'ANY', 'UDP/53', 'TCP/8000-8100']
+  function parsePorts(text) {
+    const t = String(text || '').trim();
+    if (!t || /^(any|all|전체|\*|-)$/i.test(t)) return ['ANY'];
+    const out = [];
+    const re = /(?:(tcp|udp|icmp)\s*[\/:]?\s*)?(\d{1,5})(?:\s*[-~]\s*(\d{1,5}))?/gi;
+    let defProto = /udp/i.test(t) && !/tcp/i.test(t) ? 'UDP' : 'TCP', m;
+    const stripped = t.replace(/\([^)]*\)/g, ' ');   // '80(HTTP)'의 괄호 설명 제거
+    if (/icmp|ping/i.test(t) && !/\d/.test(stripped)) return ['ICMP'];
+    while ((m = re.exec(stripped))) {
+      const proto = (m[1] || defProto).toUpperCase(); if (m[1]) defProto = proto;
+      out.push(m[3] ? `${proto}/${m[2]}-${m[3]}` : `${proto}/${m[2]}`);
+    }
+    if (/any/i.test(stripped) && !out.length) return ['ANY'];
+    return out.length ? [...new Set(out)] : ['ANY'];
+  }
+  // 메모의 '[요청내역]' 줄 → 규칙 (gw-collector가 만든 형식: '- 출발지:포트 → 목적지:포트 (용도)')
+  function rulesFromMemo(memo) {
+    const rules = [];
+    for (const line of String(memo || '').split('\n')) {
+      const m = line.match(/^\s*-\s*(.+?)\s*→\s*(.+?)(?:\s+\((.*)\))?\s*$/);
+      if (!m) continue;
+      const sp = m[1].match(/^(.*?)(?::([^:]*))?$/), dp = m[2].match(/^(.*?)(?::([^:]*))?$/);
+      rules.push({ src: sp[1], srcPort: sp[2] || '', dst: dp[1], dstPort: dp[2] || '', desc: m[3] || '' });
+    }
+    return rules;
+  }
+
+  function build(devices, networks) {
+    const dev = Object.fromEntries((devices || []).map(d => [d.id, d]));
+    const nets = [];
+    for (const nw of networks || []) {
+      for (const a of splitAddrs(nw.cidr)) {
+        if (a.unknown || a.any) continue;
+        nets.push({ ...a, net: nw, size: a.domain ? 0 : a.to - a.from });
+      }
+    }
+    // 이름(별칭)으로도 찾기: '사용자대역(VPN 포함)' 같은 글자 → 이름이 '사용자대역'인 대역
+    const byName = (networks || []).filter(n => n.name).sort((a, b) => b.name.length - a.name.length);
+    const ancestors = id => { const out = []; const seen = new Set(); let cur = dev[id]; while (cur && !seen.has(cur.id)) { out.push(cur.id); seen.add(cur.id); cur = dev[cur.parent_id]; } return out; };
+    const edgeOf = id => { const anc = ancestors(id); const e = anc.find(x => dev[x] && dev[x].is_edge); return e != null ? e : anc[anc.length - 1]; };
+    const defaultEdge = () => { const e = (devices || []).find(d => d.is_edge); return e ? e.id : null; };
+
+    // 주소 하나 → 어느 방화벽 아래인지
+    function locate(a) {
+      if (a.any) return { kind: 'any' };
+      if (a.unknown) {
+        const n = byName.find(x => a.text.includes(x.name));
+        return n ? { kind: 'net', net: n, fw: n.fw_id, alias: true } : { kind: 'unknown' };
+      }
+      if (a.domain) {
+        const hit = nets.filter(x => x.domain && (a.domain === x.domain || a.domain.endsWith('.' + x.domain))).sort((x, y) => y.domain.length - x.domain.length)[0];
+        return hit ? { kind: 'net', net: hit.net, fw: hit.net.fw_id } : { kind: 'external', domain: true };
+      }
+      const hit = nets.filter(x => !x.domain && x.from <= a.from && a.to <= x.to).sort((x, y) => x.size - y.size)[0];
+      if (hit) return { kind: 'net', net: hit.net, fw: hit.net.fw_id };
+      return isPrivate(a.from) ? { kind: 'unregistered' } : { kind: 'external' };
+    }
+    // 두 방화벽 사이 경유 방화벽 (트리 경로, 공통 상위 포함)
+    function path(a, b) {
+      if (a === b) return [a];
+      const A = ancestors(a), B = ancestors(b);
+      const lca = A.find(x => B.includes(x));
+      if (lca == null) return [...A, ...B.slice().reverse()];   // 연결 안 된 트리 → 양쪽 모두
+      return [...A.slice(0, A.indexOf(lca) + 1), ...B.slice(0, B.indexOf(lca)).reverse()];
+    }
+    function pathToEdge(a) { const anc = ancestors(a), e = edgeOf(a); return anc.slice(0, anc.indexOf(e) + 1); }
+
+    // 규칙 목록 → 방화벽별 정책
+    function analyze(rules, meta = {}) {
+      const perFw = {};     // fwId → [{ src, dst, service, desc, role }]
+      const issues = [];    // 해석 못한 항목
+      const noNeed = [];    // 같은 대역 등 정책 불필요
+      const add = (fwId, row) => { (perFw[fwId] ||= []).push(row); };
+      (rules || []).forEach((r, idx) => {
+        const services = parsePorts(r.dstPort);
+        const srcPortNote = r.srcPort && !/^(any|all|-|\*)?$/i.test(String(r.srcPort).trim()) ? String(r.srcPort).trim() : '';
+        const srcs = splitAddrs(r.src), dsts = splitAddrs(r.dst);
+        for (const s of srcs) for (const d of dsts) {
+          const ls = locate(s), ld = locate(d);
+          const base = { no: idx + 1, src: s.text, dst: d.text, service: services.join(', '), desc: r.desc || '', srcPortNote,
+            srcNet: ls.net ? (ls.net.name || ls.net.cidr) : '', dstNet: ld.net ? (ld.net.name || ld.net.cidr) : '' };
+          const bad = [ls, ld].find(x => x.kind === 'unknown' || x.kind === 'unregistered');
+          if (bad) {
+            issues.push({ ...base, reason: [ls.kind === 'unknown' ? `출발지 '${s.text}' 해석 불가` : ls.kind === 'unregistered' ? `출발지 ${s.text} 미등록 대역` : '',
+              ld.kind === 'unknown' ? `목적지 '${d.text}' 해석 불가` : ld.kind === 'unregistered' ? `목적지 ${d.text} 미등록 대역` : ''].filter(Boolean).join(' · ') });
+            continue;
+          }
+          let fws = [], via = '';
+          const sf = ls.fw, df = ld.fw;
+          if (ls.kind === 'net' && ld.kind === 'net') {
+            if (sf == null || df == null) { issues.push({ ...base, reason: '대역에 방화벽이 지정되지 않음' }); continue; }
+            if (ls.net === ld.net) { noNeed.push({ ...base, reason: '같은 대역 안 통신 (방화벽 경유 없음)' }); continue; }
+            fws = path(sf, df);
+          } else if (ls.kind === 'net' && (ld.kind === 'external' || ld.kind === 'any')) {
+            if (sf == null) { issues.push({ ...base, reason: '출발지 대역에 방화벽이 지정되지 않음' }); continue; }
+            fws = ld.kind === 'any' ? [sf] : pathToEdge(sf); via = ld.kind === 'any' ? '' : '인터넷';
+          } else if ((ls.kind === 'external' || ls.kind === 'any') && ld.kind === 'net') {
+            if (df == null) { issues.push({ ...base, reason: '목적지 대역에 방화벽이 지정되지 않음' }); continue; }
+            fws = ls.kind === 'any' ? [df] : pathToEdge(df).slice().reverse(); via = ls.kind === 'any' ? '' : '인터넷';
+          } else {
+            const e = defaultEdge();
+            if (e == null) { issues.push({ ...base, reason: '출발지·목적지 모두 외부/any — 인터넷 경계 방화벽을 지정하세요' }); continue; }
+            fws = [e]; via = '외부↔외부';
+          }
+          fws.forEach((f, i) => {
+            let role = fws.length === 1 ? '단일' : i === 0 ? '출발 측' : i === fws.length - 1 ? '도착 측' : '경유';
+            if (via === '인터넷' && ((ld.kind === 'external' && i === fws.length - 1) || (ls.kind === 'external' && i === 0))) role = '인터넷 경계';
+            add(f, { ...base, via, role, hops: fws.length });
+          });
+        }
+      });
+      // 같은 방화벽 안 중복 정책 합치기
+      for (const k of Object.keys(perFw)) {
+        const seen = new Map();
+        perFw[k] = perFw[k].filter(r => { const key = [r.src, r.dst, r.service].join('|'); if (seen.has(key)) return false; seen.set(key, 1); return true; });
+      }
+      return { perFw, issues, noNeed, meta };
+    }
+    return { locate, path, pathToEdge, analyze, ancestors, dev };
+  }
+  return { build, parseAddr, splitAddrs, parsePorts, rulesFromMemo, ip2n, n2ip };
+})();
+
+// ── 방화벽 구성 화면 ──────────────────────────────────────────
+let fwCfg = { devices: [], networks: [] };
+async function loadFwCfgData() {
+  try { fwCfg = await api('GET', '/api/fw-config'); } catch (e) { fwCfg = { devices: [], networks: [] }; }
+  return fwCfg;
+}
+const fwKindCls = k => 'fwc-kind fwc-k-' + String(k || '기타').replace(/\s/g, '');
+const fwName = id => (fwCfg.devices.find(d => d.id == id) || {}).name || '(미지정)';
+async function loadFwCfg() {
+  await loadFwCfgData();
+  const canWrite = ['write', 'admin'].includes(currentUser?.role);
+  document.querySelectorAll('#fwcfgPage .fwc-w').forEach(el => el.style.display = canWrite ? '' : 'none');
+  renderFwDevTree(); renderFwNets();
+  const opts = '<option value="">(방화벽 선택)</option>' + fwCfg.devices.map(d => `<option value="${d.id}">${gwEsc(d.name)}</option>`).join('');
+  document.getElementById('fn-fw_id').innerHTML = opts;
+  const f = document.getElementById('fwNetFilter'), cur = f.value;
+  f.innerHTML = '<option value="">전체 방화벽</option>' + fwCfg.devices.map(d => `<option value="${d.id}">${gwEsc(d.name)}</option>`).join('') + '<option value="none">(방화벽 미지정)</option>';
+  f.value = [...f.options].some(o => o.value === cur) ? cur : '';
+}
+function renderFwDevTree() {
+  const box = document.getElementById('fwDevTree');
+  const devs = fwCfg.devices, canWrite = ['write', 'admin'].includes(currentUser?.role);
+  if (!devs.length) { box.innerHTML = '<div style="color:#9ca3af;font-size:12.5px;padding:10px 0">등록된 방화벽이 없습니다. 먼저 인터넷 경계(메인) 방화벽부터 추가하세요.</div>'; return; }
+  const kids = pid => devs.filter(d => (d.parent_id || null) == pid && (pid !== null || !devs.some(x => x.id === d.parent_id)));
+  const roots = devs.filter(d => !d.parent_id || !devs.some(x => x.id === d.parent_id));
+  const netCnt = id => fwCfg.networks.filter(n => n.fw_id == id).length;
+  const node = (d, depth, seen) => {
+    if (seen.has(d.id)) return '';
+    seen.add(d.id);
+    const children = devs.filter(x => x.parent_id === d.id);
+    return `<div class="fwc-node" style="margin-left:${depth * 22}px">
+      ${depth ? '<span style="color:#d1d5db">└</span>' : ''}<span class="${fwKindCls(d.kind)}">${gwEsc(d.kind || '기타')}</span>
+      <b>${gwEsc(d.name)}</b>${d.is_edge ? ' <span class="fwa-chip warn">🌐 인터넷 경계</span>' : ''}
+      <span class="meta">${gwEsc([d.vendor, d.mgmt_ip].filter(Boolean).join(' · '))} · 대역 ${netCnt(d.id)}개${d.api_type ? ' · API: ' + gwEsc(d.api_type) + (fwApiReady(d) ? ' ✓' : ' (계정 미등록)') : ''}</span>
+      ${canWrite ? `<span style="margin-left:auto;white-space:nowrap">${fwApiReady(d) ? `<button class="btn btn-outline btn-sm" onclick="testFwApi(${d.id})" title="API 로그인 확인">🔌 연결 테스트</button> <button class="btn btn-outline btn-sm" onclick="openFwDiscover(${d.id})">📥 대역 가져오기</button> ` : ''}<button class="btn btn-outline btn-sm" onclick="openFwDevForm(${d.id})">수정</button> <button class="btn btn-outline btn-sm" onclick="deleteFwDev(${d.id})">삭제</button></span>` : ''}
+    </div>` + children.map(c => node(c, depth + 1, seen)).join('');
+  };
+  const seen = new Set();
+  box.innerHTML = roots.map(r => node(r, 0, seen)).join('') + devs.filter(d => !seen.has(d.id)).map(d => node(d, 0, seen)).join('');
+}
+function fwApiFieldsToggle() {
+  const isBm = document.getElementById('fd-api_type').value === 'Bluemax OpenAPI';
+  document.getElementById('fd-api-box').style.display = isBm ? '' : 'none';
+  const admin = currentUser?.role === 'admin';
+  ['fd-api_client_id', 'fd-api_secret', 'fd-api_insecure'].forEach(i => document.getElementById(i).disabled = !admin);
+}
+function openFwDevForm(id) {
+  const d = fwCfg.devices.find(x => x.id === id) || {};
+  document.getElementById('fd-api_client_id').value = d.api_client_id || '';
+  document.getElementById('fd-api_secret').value = '';
+  document.getElementById('fd-api_secret').placeholder = d.api_has_secret ? '등록됨 (바꿀 때만 입력)' : '';
+  document.getElementById('fd-api_insecure').checked = d.id ? d.api_insecure !== 0 : true;
+  setTimeout(fwApiFieldsToggle);
+  const form = document.getElementById('fwDevForm');
+  form.style.display = '';
+  document.getElementById('fd-id').value = d.id || '';
+  ['name', 'vendor', 'mgmt_ip', 'api_url', 'memo'].forEach(k => document.getElementById('fd-' + k).value = d[k] || '');
+  document.getElementById('fd-kind').value = d.kind || (fwCfg.devices.length ? '서버팜' : '메인');
+  document.getElementById('fd-api_type').value = d.api_type || '';
+  document.getElementById('fd-is_edge').checked = d.id ? !!d.is_edge : !fwCfg.devices.length;
+  const main = fwCfg.devices.find(x => x.is_edge);
+  document.getElementById('fd-parent_id').innerHTML = '<option value="">(없음 · 최상위)</option>' + fwCfg.devices.filter(x => x.id !== d.id).map(x => `<option value="${x.id}">${gwEsc(x.name)}</option>`).join('');
+  document.getElementById('fd-parent_id').value = d.id ? (d.parent_id || '') : (main ? main.id : '');
+  document.getElementById('fd-name').focus();
+}
+async function saveFwDev() {
+  const id = document.getElementById('fd-id').value;
+  const body = { sort: 0 };
+  ['name', 'kind', 'vendor', 'mgmt_ip', 'parent_id', 'api_type', 'api_url', 'memo'].forEach(k => body[k] = document.getElementById('fd-' + k).value);
+  body.is_edge = document.getElementById('fd-is_edge').checked;
+  if (currentUser?.role === 'admin' && body.api_type === 'Bluemax OpenAPI') {
+    body.api_client_id = document.getElementById('fd-api_client_id').value.trim();
+    body.api_secret = document.getElementById('fd-api_secret').value;
+    body.api_insecure = document.getElementById('fd-api_insecure').checked;
+  }
+  if (!body.name.trim()) { alert('이름을 입력하세요'); return; }
+  try {
+    if (id) await api('PUT', `/api/fw-devices/${id}`, body); else await api('POST', '/api/fw-devices', body);
+    document.getElementById('fwDevForm').style.display = 'none';
+    showToast('저장했습니다'); loadFwCfg();
+  } catch (e) { alert('저장 오류: ' + e.message); }
+}
+async function deleteFwDev(id) {
+  if (!confirm(`'${fwName(id)}' 방화벽을 삭제할까요?\n아래 방화벽·대역은 '미지정'으로 남습니다.`)) return;
+  try { await api('DELETE', `/api/fw-devices/${id}`); showToast('삭제했습니다'); loadFwCfg(); } catch (e) { alert(e.message); }
+}
+function renderFwNets() {
+  const f = document.getElementById('fwNetFilter').value, canWrite = ['write', 'admin'].includes(currentUser?.role);
+  const rows = fwCfg.networks.filter(n => !f || (f === 'none' ? !n.fw_id : String(n.fw_id) === f));
+  document.getElementById('fwNetCount').textContent = `${rows.length}개`;
+  const opt = sel => '<option value="">(미지정)</option>' + fwCfg.devices.map(d => `<option value="${d.id}" ${d.id == sel ? 'selected' : ''}>${gwEsc(d.name)}</option>`).join('');
+  document.getElementById('fwNetTable').innerHTML = `<thead><tr><th>대역</th><th style="text-align:left">이름 / 별칭</th><th style="text-align:left">방화벽</th><th style="text-align:left">메모</th><th></th></tr></thead><tbody>` +
+    (rows.length ? rows.map(n => {
+      const bad = FWA.splitAddrs(n.cidr).filter(a => a.unknown).map(a => a.text);
+      return `<tr>
+      <td class="l" style="font-family:'JetBrains Mono',monospace;font-size:12px">${gwEsc(n.cidr)}${bad.length ? `<div class="fwa-chip warn">해석 불가: ${gwEsc(bad.join(', '))}</div>` : ''}</td>
+      <td class="l">${gwEsc(n.name || '')}</td>
+      <td class="l">${canWrite ? `<select onchange="updateFwNet(${n.id}, {fw_id: this.value})" style="padding:4px 6px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px">${opt(n.fw_id)}</select>` : gwEsc(fwName(n.fw_id))}</td>
+      <td class="l" style="color:#6b7280">${gwEsc(n.memo || '')}</td>
+      <td>${canWrite ? `<button class="btn btn-outline btn-sm" onclick="editFwNet(${n.id})">수정</button> <button class="btn btn-outline btn-sm" onclick="deleteFwNet(${n.id})">삭제</button>` : ''}</td></tr>`; }).join('')
+      : '<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:16px">등록된 대역이 없습니다</td></tr>') + '</tbody>';
+}
+async function addFwNet() {
+  const body = {}; ['cidr', 'name', 'fw_id', 'memo'].forEach(k => body[k] = document.getElementById('fn-' + k).value.trim());
+  if (!body.cidr) { alert('대역을 입력하세요'); return; }
+  const bad = FWA.splitAddrs(body.cidr).filter(a => a.unknown).map(a => a.text);
+  if (bad.length && !confirm(`다음 값은 IP/CIDR/도메인으로 읽을 수 없습니다: ${bad.join(', ')}\n그래도 저장할까요?`)) return;
+  try { await api('POST', '/api/fw-networks', body); ['cidr', 'name', 'memo'].forEach(k => document.getElementById('fn-' + k).value = ''); showToast('대역을 추가했습니다'); loadFwCfg(); }
+  catch (e) { alert('저장 오류: ' + e.message); }
+}
+async function updateFwNet(id, patch) {
+  const n = fwCfg.networks.find(x => x.id === id); if (!n) return;
+  try { await api('PUT', `/api/fw-networks/${id}`, { ...n, ...patch }); Object.assign(n, patch, { fw_id: patch.fw_id !== undefined ? (patch.fw_id ? +patch.fw_id : null) : n.fw_id }); renderFwDevTree(); showToast('변경했습니다'); }
+  catch (e) { alert(e.message); }
+}
+async function editFwNet(id) {
+  const n = fwCfg.networks.find(x => x.id === id); if (!n) return;
+  const cidr = prompt('대역 (쉼표로 여러 개)', n.cidr); if (cidr === null) return;
+  const name = prompt('이름 / 별칭', n.name || ''); if (name === null) return;
+  const memo = prompt('메모', n.memo || ''); if (memo === null) return;
+  await updateFwNet(id, { cidr, name, memo }); renderFwNets();
+}
+async function deleteFwNet(id) {
+  if (!confirm('이 대역을 삭제할까요?')) return;
+  try { await api('DELETE', `/api/fw-networks/${id}`); loadFwCfg(); } catch (e) { alert(e.message); }
+}
+function fwLookup() {
+  const v = document.getElementById('fwLookupIp').value.trim(), out = document.getElementById('fwLookupResult');
+  if (!v) { out.innerHTML = ''; return; }
+  const E = FWA.build(fwCfg.devices, fwCfg.networks);
+  out.innerHTML = FWA.splitAddrs(v).map(a => {
+    const l = E.locate(a);
+    if (l.kind === 'net') {
+      const path = l.fw != null ? E.pathToEdge(l.fw).map(id => `<span class="${fwKindCls(E.dev[id]?.kind)}">${gwEsc(E.dev[id]?.name || id)}</span>`).join(' → ') + ' → 🌐' : '<span class="fwa-chip warn">방화벽 미지정</span>';
+      return `<div style="margin-bottom:6px"><b>${gwEsc(a.text)}</b> → 대역 <b>${gwEsc(l.net.name || l.net.cidr)}</b> <span style="color:#9ca3af">(${gwEsc(l.net.cidr)})</span>${l.alias ? ' <span class="fwa-chip">별칭 일치</span>' : ''}<div style="margin-top:3px">${path}</div></div>`;
+    }
+    const msg = { external: '외부(인터넷)' + (l.domain ? ' · 등록 안 된 도메인' : ''), unregistered: '⚠️ 사설 IP인데 등록된 대역에 없음', unknown: '⚠️ IP/도메인으로 읽을 수 없음', any: 'any (전체)' }[l.kind];
+    return `<div style="margin-bottom:6px"><b>${gwEsc(a.text)}</b> → ${msg}</div>`;
+  }).join('');
+}
+
+
+// ── 방화벽 API (Bluemax, 읽기 전용) ─────────────────────────
+const fwApiReady = d => d && d.api_type === 'Bluemax OpenAPI' && d.api_client_id && d.api_has_secret;
+async function testFwApi(id) {
+  showToast('연결 확인 중…');
+  try { const r = await api('POST', `/api/fw-devices/${id}/api-test`); alert(`✅ ${fwName(id)} API 연결 성공\n장비 시간: ${r.current_time}`); }
+  catch (e) { alert(`❌ ${fwName(id)} API 연결 실패\n${e.message}\n\n확인할 것: API 주소/포트, 관리자 IP 설정에 이 서버 IP 허용, Client ID/Secret, 외부 클라이언트 연동 사용`); }
+}
+let fwDisc = { id: null, data: null, tab: 'interfaces', sel: new Set(), names: {} };
+async function openFwDiscover(id) {
+  fwDisc = { id, data: null, tab: 'interfaces', sel: new Set(), names: {} };
+  document.getElementById('fwDiscTitle').textContent = `📥 ${fwName(id)} 에서 대역 가져오기`;
+  document.getElementById('fwDiscTable').innerHTML = '<tbody><tr><td style="padding:30px;text-align:center;color:#9ca3af">방화벽에서 읽어 오는 중…</td></tr></tbody>';
+  document.getElementById('fwDiscErr').innerHTML = '';
+  openModal('fwDiscModal');
+  try { fwDisc.data = await api('GET', `/api/fw-devices/${id}/discover`); }
+  catch (e) { document.getElementById('fwDiscTable').innerHTML = `<tbody><tr><td style="padding:20px;color:#b91c1c">${gwEsc(e.message)}</td></tr></tbody>`; return; }
+  const d = fwDisc.data;
+  document.getElementById('fwDiscErr').innerHTML = (d.errors || []).map(e => `<div class="fwa-chip warn" style="display:block;margin-bottom:4px;white-space:normal">⚠️ ${gwEsc(e)}</div>`).join('');
+  // 기본 선택: 인터페이스 대역(관리·HA 제외) + 정적 라우팅
+  const mine = new Set(fwCfg.networks.flatMap(n => String(n.cidr).split(/\s*,\s*/)));
+  d.interfaces.forEach((x, i) => { if (!mine.has(x.cidr) && !['HA', '없음', '외부'].includes(x.zone)) fwDisc.sel.add('interfaces:' + i); });
+  d.routes.forEach((x, i) => { if (!mine.has(x.cidr) && x.proto !== 'direct') fwDisc.sel.add('routes:' + i); });
+  setFwDiscTab(d.interfaces.length ? 'interfaces' : 'routes');
+}
+function setFwDiscTab(k) {
+  fwDisc.tab = k;
+  document.querySelectorAll('.fwdisc-tab').forEach(b => { const on = b.dataset.k === k; b.classList.toggle('btn-primary', on); b.classList.toggle('btn-outline', !on); b.textContent = { interfaces: '인터페이스', routes: '라우팅', objects: '주소 객체' }[b.dataset.k] + ` (${(fwDisc.data?.[b.dataset.k] || []).length})`; });
+  renderFwDisc();
+}
+function fwDiscDefaultName(k, x) {
+  if (k === 'interfaces') return x.desc || `${x.ifc} (${x.zone})`;
+  if (k === 'routes') return `${x.proto} → ${x.gw || x.ifc}`;
+  return x.name;
+}
+function renderFwDisc() {
+  const d = fwDisc.data; if (!d) return;
+  const k = fwDisc.tab, q = (document.getElementById('fwDiscSearch').value || '').trim().toLowerCase();
+  const mine = new Map(); fwCfg.networks.forEach(n => String(n.cidr).split(/\s*,\s*/).forEach(c => mine.set(c, n)));
+  const cols = { interfaces: ['인터페이스', 'Zone', 'IP', '설명'], routes: ['방식', '게이트웨이', '인터페이스', ''], objects: ['종류', 'Zone', '정책 사용', '설명'] }[k];
+  const cells = { interfaces: x => [x.ifc, x.zone, x.ip, x.desc], routes: x => [x.proto, x.gw, x.ifc, ''], objects: x => [x.kind === 'network' ? '네트워크' : '호스트', x.zone, x.used ? '사용' : '-', x.desc] }[k];
+  const rows = (d[k] || []).map((x, i) => ({ x, i })).filter(({ x }) => !q || JSON.stringify(x).toLowerCase().includes(q));
+  document.getElementById('fwDiscTable').innerHTML = `<thead><tr><th style="width:30px"><input type="checkbox" onchange="fwDiscAll(this.checked)" /></th><th style="text-align:left">대역</th><th style="text-align:left">등록할 이름</th>${cols.map(c => `<th style="text-align:left">${c}</th>`).join('')}<th style="text-align:left">현재 등록</th></tr></thead><tbody>` +
+    (rows.length ? rows.map(({ x, i }) => {
+      const key = k + ':' + i, ex = mine.get(x.cidr);
+      return `<tr><td><input type="checkbox" ${fwDisc.sel.has(key) ? 'checked' : ''} onchange="fwDiscToggle('${key}', this.checked)" /></td>
+        <td class="l" style="font-family:'JetBrains Mono',monospace;font-size:12px">${gwEsc(x.cidr)}</td>
+        <td class="l"><input value="${gwEsc(fwDisc.names[key] ?? fwDiscDefaultName(k, x))}" oninput="fwDisc.names['${key}']=this.value" style="padding:4px 6px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;width:170px" /></td>
+        ${cells(x).map(v => `<td class="l" style="font-size:12px;color:#4b5563">${gwEsc(v ?? '')}</td>`).join('')}
+        <td class="l" style="font-size:11.5px">${ex ? `<span class="fwa-chip">${gwEsc(fwName(ex.fw_id))}</span>` : ''}</td></tr>`;
+    }).join('') : '<tr><td colspan="8" style="text-align:center;color:#9ca3af;padding:16px">항목 없음</td></tr>') + '</tbody>';
+  document.getElementById('fwDiscSel').textContent = `${fwDisc.sel.size}개 선택`;
+}
+function fwDiscToggle(key, on) { on ? fwDisc.sel.add(key) : fwDisc.sel.delete(key); document.getElementById('fwDiscSel').textContent = `${fwDisc.sel.size}개 선택`; }
+function fwDiscAll(on) {
+  const k = fwDisc.tab, q = (document.getElementById('fwDiscSearch').value || '').trim().toLowerCase();
+  (fwDisc.data[k] || []).forEach((x, i) => { if (!q || JSON.stringify(x).toLowerCase().includes(q)) on ? fwDisc.sel.add(k + ':' + i) : fwDisc.sel.delete(k + ':' + i); });
+  renderFwDisc();
+}
+async function importFwDisc() {
+  const items = [...fwDisc.sel].map(key => { const [k, i] = key.split(':'); const x = fwDisc.data[k][+i]; return { cidr: x.cidr, name: fwDisc.names[key] ?? fwDiscDefaultName(k, x), memo: `API 가져옴 · ${{ interfaces: '인터페이스 ' + x.ifc, routes: '라우팅 ' + x.proto, objects: '주소 객체' }[k]}` }; });
+  if (!items.length) { alert('선택된 항목이 없습니다'); return; }
+  try { const r = await api('POST', `/api/fw-devices/${fwDisc.id}/import-networks`, { items }); showToast(`${r.added}개 대역 등록${r.renamed ? `, ${r.renamed}개 이름 변경` : ''}`); closeModal('fwDiscModal'); loadFwCfg(); }
+  catch (e) { alert(e.message); }
+}
+
+// 분석 행 → 방화벽 '적용 정책 검색'용 대표 값 (IPv4 1개 + 프로토콜/포트)
+function fwRepIp(text, E) {
+  const a = FWA.splitAddrs(String(text || '').trim())[0] || { unknown: true, text: String(text || '') };
+  const pick = x => x && !x.unknown && !x.any && !x.domain && x.from != null ? FWA.n2ip(x.to > x.from ? x.from + 1 : x.from) : null;
+  let ip = pick(a);
+  if (!ip && E) { const l = E.locate(a); if (l.kind === 'net') ip = pick(FWA.splitAddrs(l.net.cidr).find(y => !y.unknown && !y.any && !y.domain)); }
+  return ip;
+}
+function fwRepService(svc) {
+  const m = String(svc || '').toUpperCase().match(/^(TCP|UDP)\/(\d+)/);
+  if (m) return { proto: m[1], port: +m[2] };
+  if (/ICMP/.test(svc)) return { proto: 'ICMP', port: 8 };
+  return null;
+}
+async function fwCheckCard(fwId, key) {
+  key = key || fwId;
+  const rows = (window.__fwAnaRows || {})[key] || [];
+  const E = FWA.build(fwCfg.devices, fwCfg.networks);
+  const checks = [], skip = {};
+  rows.forEach((x, i) => {
+    const src = fwRepIp(x.src, E), dst = fwRepIp(x.dst, E), sv = fwRepService(x.service);
+    if (!src || !dst || !sv) skip[i] = !sv ? '서비스가 ANY이거나 해석 불가' : '도메인/해석 불가 주소';
+    else checks.push({ key: String(i), src, dst, ...sv });
+  });
+  Object.entries(skip).forEach(([i, why]) => fwSetVerdict(fwId, i, `<span class="fwv fwv-error" title="${gwEsc(why)}">확인 불가</span>`));
+  rows.forEach((_, i) => { if (!skip[i]) fwSetVerdict(fwId, i, '<span style="color:#9ca3af;font-size:11px">확인 중…</span>'); });
+  if (!checks.length) return;
+  try {
+    const r = await api('POST', `/api/fw-devices/${fwId}/rule-check`, { checks });
+    for (const v of r.results) {
+      const c = checks.find(x => x.key === v.key), probe = `검사값: ${c.src} → ${c.dst} ${c.proto}/${c.port} · 유입 ${v.zone || ''}${v.in_ifc ? ' (' + v.in_ifc + ')' : ''}`;
+      const rule = v.rule ? `#${v.rule.seq ?? v.rule.id} ${v.rule.name || ''}${v.rule.use === 0 ? ' (사용 안함)' : ''}` : '';
+      const html = v.verdict === 'allow' ? `<span class="fwv fwv-allow" title="${gwEsc(probe)}">✅ 이미 허용</span><div style="font-size:10.5px;color:#15803d">${gwEsc(rule)}</div>`
+        : v.verdict === 'deny' ? `<span class="fwv fwv-deny" title="${gwEsc(probe)}">⛔ ${gwEsc(v.rule.action || '거부')}</span><div style="font-size:10.5px;color:#b91c1c">${gwEsc(rule)}</div>`
+        : v.verdict === 'none' ? `<span class="fwv fwv-none" title="${gwEsc(probe)}">➕ 추가 필요</span>`
+        : v.verdict === 'matched' ? `<span class="fwv fwv-none" title="${gwEsc(probe)}">정책 #${gwEsc(v.rule.seq ?? v.rule.id)}에 걸림</span>`
+        : `<span class="fwv fwv-error" title="${gwEsc(v.error || '')}">오류</span><div style="font-size:10px;color:#9ca3af;max-width:180px;white-space:normal">${gwEsc(String(v.error || '').slice(0, 120))}</div>`;
+      fwSetVerdict(fwId, v.key, html);
+    }
+  } catch (e) { rows.forEach((_, i) => { if (!skip[i]) fwSetVerdict(fwId, i, `<span class="fwv fwv-error" title="${gwEsc(e.message)}">오류</span>`); }); alert('방화벽 확인 실패: ' + e.message); }
+  function fwSetVerdict(_, i, html) { const el = document.getElementById(`fwv-${key}-${i}`); if (el) el.innerHTML = html; }
+}
+
+// ── 정책 분석 결과 ──────────────────────────────────────────
+async function openFwAnalysis({ title, doc, period, requester, rules }) {
+  await loadFwCfgData();
+  const E = FWA.build(fwCfg.devices, fwCfg.networks);
+  const r = E.analyze(rules || []);
+  document.getElementById('fwAnaTitle').textContent = '🧭 ' + (title || '방화벽 정책 분석');
+  document.getElementById('fwAnaSub').innerHTML = [doc && `품의서 ${gwEsc(doc)}`, requester && `요청자 ${gwEsc(requester)}`, period && `기간 ${gwEsc(period)}`, `요청 ${rules.length}줄`].filter(Boolean).join(' · ');
+  const body = document.getElementById('fwAnaBody');
+  if (!fwCfg.devices.length) {
+    body.innerHTML = `<div style="padding:20px;text-align:center;color:#6b7280">등록된 방화벽이 없습니다. <a href="#" onclick="closeModal('fwAnaModal');switchTab('fwcfg');return false">🧱 방화벽 구성</a>에서 방화벽과 대역을 먼저 등록하세요.</div>`;
+    openModal('fwAnaModal'); return;
+  }
+  const order = fwCfg.devices.map(d => String(d.id));
+  const fwIds = Object.keys(r.perFw).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const roleCls = role => 'fwa-role r-' + (role.startsWith('출발') ? '출발' : role.startsWith('도착') ? '도착' : role === '경유' ? '경유' : role.startsWith('인터넷') ? '인터넷' : '단일');
+  window.__fwAnaText = {}; window.__fwAnaRows = {};
+  let html = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${fwIds.map(id => `<span class="fwa-chip"><span class="${fwKindCls(E.dev[id]?.kind)}">${gwEsc(E.dev[id]?.kind || '')}</span> ${gwEsc(E.dev[id]?.name || id)} <b>${r.perFw[id].length}</b>건</span>`).join('')}
+    ${r.issues.length ? `<span class="fwa-chip warn">⚠️ 확인 필요 ${r.issues.length}건</span>` : ''}${r.noNeed.length ? `<span class="fwa-chip">정책 불필요 ${r.noNeed.length}건</span>` : ''}</div>`;
+  for (const id of fwIds) {
+    const d = E.dev[id] || {}, rows = r.perFw[id];
+    window.__fwAnaRows[id] = rows;
+    window.__fwAnaText[id] = `[${d.name}] ${doc || ''} ${title || ''}\n` + rows.map((x, i) => `${i + 1}. ${x.src} → ${x.dst}  ${x.service}${x.desc ? '  # ' + x.desc : ''}`).join('\n');
+    html += `<div class="fwa-card"><div class="fwa-head">
+      <span class="${fwKindCls(d.kind)}">${gwEsc(d.kind || '기타')}</span><b>${gwEsc(d.name || id)}</b>
+      <span style="font-size:11px;color:#9ca3af">${gwEsc([d.vendor, d.mgmt_ip].filter(Boolean).join(' · '))}</span>
+      ${fwApiReady(d) ? `<button class="btn btn-outline btn-sm" style="margin-left:auto" onclick="fwCheckCard('${id}')" title="방화벽의 '적용 정책 검색'으로 현재 정책에서 허용되는지 확인 (읽기 전용)">🔍 방화벽에서 확인</button>` : ''}
+      <button class="btn btn-outline btn-sm" style="${fwApiReady(d) ? '' : 'margin-left:auto'}" onclick="navigator.clipboard.writeText(window.__fwAnaText['${id}']).then(()=>showToast('복사했습니다'))">📋 복사</button></div>
+      <table class="sp-table"><thead><tr><th style="text-align:left">#</th><th style="text-align:left">출발지</th><th style="text-align:left">목적지</th><th style="text-align:left">서비스</th><th style="text-align:left">위치</th><th style="text-align:left">용도</th>${fwApiReady(d) ? '<th style="text-align:left">현재 정책</th>' : ''}</tr></thead><tbody>
+      ${rows.map((x, ri) => `<tr><td class="l" style="color:#9ca3af">${x.no}</td>
+        <td class="l"><code>${gwEsc(x.src)}</code>${x.srcNet ? `<div style="font-size:10.5px;color:#9ca3af">${gwEsc(x.srcNet)}</div>` : ''}</td>
+        <td class="l"><code>${gwEsc(x.dst)}</code>${x.dstNet ? `<div style="font-size:10.5px;color:#9ca3af">${gwEsc(x.dstNet)}</div>` : x.via ? `<div style="font-size:10.5px;color:#9ca3af">${gwEsc(x.via)}</div>` : ''}</td>
+        <td class="l"><b>${gwEsc(x.service)}</b>${x.srcPortNote ? `<div style="font-size:10.5px;color:#d97706" title="요청서의 출발지 포트 값">출발 포트: ${gwEsc(x.srcPortNote)}</div>` : ''}</td>
+        <td class="l"><span class="${roleCls(x.role)}">${gwEsc(x.role)}</span></td>
+        <td class="l" style="color:#6b7280;font-size:12px">${gwEsc(x.desc)}</td>${fwApiReady(d) ? `<td class="l" id="fwv-${id}-${ri}"><span style="color:#d1d5db;font-size:11px">-</span></td>` : ''}</tr>`).join('')}
+      </tbody></table></div>`;
+  }
+  const apiDevs = fwCfg.devices.filter(fwApiReady);
+  if (r.issues.length) {
+    window.__fwAnaRows.iss = r.issues;
+    html += `<div class="fwa-card" style="border-color:#fde68a"><div class="fwa-head" style="background:#fffbeb"><b style="color:#92400e">⚠️ 확인 필요</b><span style="font-size:11px;color:#a16207">대역을 등록하거나 이름(별칭)을 맞추면 자동으로 분류됩니다</span>
+      ${apiDevs.length ? `<span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap">${apiDevs.map(d => `<button class="btn btn-outline btn-sm" onclick="fwCheckCard('${d.id}', 'iss')">🔍 ${gwEsc(d.name)}에서 확인</button>`).join('')}</span>` : ''}</div>
+    <table class="sp-table"><tbody>${r.issues.map((x, ri) => `<tr><td class="l" style="color:#9ca3af">${x.no}</td><td class="l"><code>${gwEsc(x.src)}</code> → <code>${gwEsc(x.dst)}</code></td><td class="l">${gwEsc(x.service)}</td><td class="l" style="color:#b45309">${gwEsc(x.reason)}</td>${apiDevs.length ? `<td class="l" id="fwv-iss-${ri}"></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+  }
+  if (r.noNeed.length) html += `<div class="fwa-card"><div class="fwa-head"><b style="color:#6b7280">정책 불필요</b></div>
+    <table class="sp-table"><tbody>${r.noNeed.map(x => `<tr><td class="l" style="color:#9ca3af">${x.no}</td><td class="l"><code>${gwEsc(x.src)}</code> → <code>${gwEsc(x.dst)}</code></td><td class="l">${gwEsc(x.service)}</td><td class="l" style="color:#6b7280">${gwEsc(x.reason)}</td></tr>`).join('')}</tbody></table></div>`;
+  if (!rules.length) html = '<div style="padding:20px;text-align:center;color:#9ca3af">요청내역(출발지·목적지·포트)을 찾지 못했습니다</div>';
+  body.innerHTML = html;
+  openModal('fwAnaModal');
+}
+// 요약 칩 (GW 접수 목록용): 어떤 방화벽에 몇 건
+function fwAnalysisChips(rules) {
+  if (!fwCfg.devices.length || !rules || !rules.length) return '';
+  const E = FWA.build(fwCfg.devices, fwCfg.networks), r = E.analyze(rules);
+  return Object.entries(r.perFw).map(([id, rows]) => `<span class="fwa-chip">🧱 ${gwEsc(E.dev[id]?.name || id)} ${rows.length}</span>`).join('') + (r.issues.length ? `<span class="fwa-chip warn">⚠️ 확인 ${r.issues.length}</span>` : '');
+}
+function fwManualAnalyze() {
+  const rules = document.getElementById('fwManualRules').value.split('\n').map(l => {
+    const m = l.match(/^\s*(.+?)\s*(?:→|->|>)\s*(.+?)(?:\s*:\s*([^:]+))?\s*$/);
+    return m ? { src: m[1], dst: m[2], dstPort: m[3] || 'any', srcPort: '', desc: '' } : null;
+  }).filter(Boolean);
+  openFwAnalysis({ title: '직접 분석', rules });
+}
+function gwInboxFwRules(r) {
+  const items = (r.items || []).filter(x => x && (x.src || x.dst));
+  return items.length ? items : FWA.rulesFromMemo(r.data?.memo);
 }
 
 // ── 그룹웨어 결재 진행 배지 ──────────────────────────────
@@ -9000,10 +9644,11 @@ function switchTab(tab) {
   document.getElementById('conboxPage').style.display = tab === 'conbox' ? 'block' : 'none';
   document.getElementById('gwinboxPage').style.display = tab === 'gwinbox' ? 'block' : 'none';
   document.getElementById('spendPage').style.display = tab === 'spend' ? 'block' : 'none';
+  document.getElementById('fwcfgPage').style.display = tab === 'fwcfg' ? 'block' : 'none';
   document.getElementById('settingsPage').style.display = tab === 'settings' ? 'block' : 'none';
 
-  ['main','cable','ip','devices','fw','incident','conreq','conbox','gwinbox','spend','settings'].forEach(t => {
-    ['tab-'+t,'tab-'+t+'-s','tab-'+t+'-c','tab-'+t+'-ip','tab-'+t+'-d','tab-'+t+'-fw','tab-'+t+'-incident','tab-'+t+'-conreq','tab-'+t+'-conbox','tab-'+t+'-gwinbox','tab-'+t+'-spend'].forEach(id => {
+  ['main','cable','ip','devices','fw','fwcfg','incident','conreq','conbox','gwinbox','spend','settings'].forEach(t => {
+    ['tab-'+t,'tab-'+t+'-s','tab-'+t+'-c','tab-'+t+'-ip','tab-'+t+'-d','tab-'+t+'-fw','tab-'+t+'-incident','tab-'+t+'-conreq','tab-'+t+'-conbox','tab-'+t+'-gwinbox','tab-'+t+'-spend','tab-'+t+'-fwcfg'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.toggle('active', t === tab);
     });
@@ -9017,6 +9662,7 @@ function switchTab(tab) {
   if (tab === 'incident') { loadIncidentList(); loadIncidentStats(); setTimeout(()=>initColResize(document.querySelector('#incidentPage table'),'colWidths_inc'),100); }
   if (tab === 'gwinbox') { loadGwInbox(); loadGwRunBar(); }
   if (tab === 'spend') { loadSpend(); }
+  if (tab === 'fwcfg') { loadFwCfg(); }
   if (tab === 'conbox') { loadConBox(); setTimeout(()=>initColResize(document.querySelector('#conboxPage table'),'colWidths_conbox'),100); }
 }
 
@@ -9586,6 +10232,7 @@ const TAB_DEFS = [
   { key: 'ip',       label: '🖥️ IP 대장' },
   { key: 'devices',  label: '🔌 네트워크 장비' },
   { key: 'fw',       label: '🔥 방화벽 정책요청' },
+  { key: 'fwcfg',    label: '🧱 방화벽 구성' },
   { key: 'incident', label: '🚨 장애 이력' },
   { key: 'conreq',   label: '📋 공사 요청' },
   { key: 'conbox',   label: '📬 공사 요청함' },
@@ -9593,7 +10240,7 @@ const TAB_DEFS = [
   { key: 'spend',    label: '💰 지출 현황' },
   { key: 'settings', label: '⚙️ 설정',            fixed: true },
 ];
-const TAB_PAGE_ID = { main:'mainPage', cable:'cablePage', ip:'ipPage', devices:'devicesPage', fw:'firewallPage',
+const TAB_PAGE_ID = { main:'mainPage', cable:'cablePage', ip:'ipPage', devices:'devicesPage', fw:'firewallPage', fwcfg:'fwcfgPage',
   incident:'incidentPage', conreq:'conreqPage', conbox:'conboxPage', gwinbox:'gwinboxPage', spend:'spendPage', settings:'settingsPage' };
 
 function getHiddenTabs() {
@@ -10880,6 +11527,16 @@ function fwDocLink(r) {
   return url ? `<a href="${gwEsc(url)}" target="_blank" rel="noopener" style="color:#2563eb;text-decoration:underline">${gwEsc(r.doc)}</a>` : gwEsc(r.doc);
 }
 
+let fwListRows = [];
+function openFwListAnalysis(id) {
+  const r = fwListRows.find(x => x.id === id); if (!r) return;
+  openFwAnalysis({ title: r.title, doc: r.doc, requester: [r.dept, r.requester].filter(Boolean).join(' '), period: [r.period_from, r.period_to].filter(Boolean).join(' ~ '), rules: FWA.rulesFromMemo(r.memo) });
+}
+function openGwInboxFwAnalysis(id) {
+  const r = gwInboxRows.find(x => x.id === id); if (!r) return;
+  const d = r.data || {};
+  openFwAnalysis({ title: d.title || d.work_name, doc: r.doc_no, requester: [d.dept, d.requester].filter(Boolean).join(' '), period: [d.period_from, d.period_to].filter(Boolean).join(' ~ '), rules: gwInboxFwRules(r) });
+}
 async function loadFwList() {
   const search = document.getElementById('fwSearch')?.value || '';
   const status = document.getElementById('fwStatusFilter')?.value || '';
@@ -10889,6 +11546,7 @@ async function loadFwList() {
   if (status) params.set('status', status);
   if (corp)   params.set('corp', corp);
   const rows = await api('GET', '/api/firewall?' + params.toString());
+  fwListRows = rows;
   await loadGwStatus();
   const FW_STATUS = { '결재 대기중': 'badge-holding', '진행중': 'badge-progress', '완료': 'badge-done' };
   document.getElementById('fwCount').textContent = `총 ${rows.length}건`;
@@ -10904,6 +11562,7 @@ async function loadFwList() {
       <td style="padding:10px 12px;white-space:nowrap">${r.worker||'-'}</td>
       <td style="padding:10px 12px;font-size:12px;color:#6b7280;white-space:nowrap">${fwDocLink(r)}${gwSecBadge(r.doc) ? `<div style="margin-top:3px">${gwSecBadge(r.doc)}</div>` : ''}</td>
       <td style="padding:10px 12px;white-space:nowrap">
+        <button class="btn-red-sm" onclick="openFwListAnalysis(${r.id})" style="margin-right:4px;background:#475569" title="어느 방화벽에 어떤 정책을 넣을지 정리">🧭 분석</button>
         <button class="btn-red-sm" onclick="openFwModal(${r.id})" style="margin-right:4px">수정</button>
         <button class="btn-red-sm" onclick="deleteFwRequest(${r.id})" style="background:#ef4444" id="fwDelBtn-${r.id}">삭제</button>
       </td>
