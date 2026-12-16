@@ -4286,33 +4286,33 @@
       </div>
 
       <div class="sp-box">
-        <div class="sp-box-title">🔎 IP 조회 <span style="font-size:11px;font-weight:400;color:#9ca3af">· 주소가 어느 대역·방화벽 아래인지 확인</span></div>
-        <div style="display:flex;gap:6px">
-          <input id="fwLookupIp" placeholder="예) 172.30.19.4 또는 ksm.co.kr" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:1" onkeydown="if(event.key==='Enter')fwLookup()" />
-          <button class="btn btn-outline btn-sm" onclick="fwLookup()">조회</button>
+        <div class="sp-box-title">🔀 통신 확인 <span style="font-size:11px;font-weight:400;color:#9ca3af">· 지금 설정으로 통신이 되는지, 안 되면 어느 방화벽에 어떤 정책이 필요한지</span></div>
+        <div class="fwc-grid">
+          <label>출발지<input id="fcc-src" placeholder="예) 10.210.8.0/24, 172.16.5.5, 사용자대역" style="padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" onkeydown="if(event.key==='Enter')fwConnCheck()" /></label>
+          <label>목적지<input id="fcc-dst" placeholder="예) 172.16.2.134, api.openai.com" style="padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" onkeydown="if(event.key==='Enter')fwConnCheck()" /></label>
+          <label>포트 / 서비스<input id="fcc-port" placeholder="예) 443, TCP/5175, UDP 53, 8000-8100" style="padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" onkeydown="if(event.key==='Enter')fwConnCheck()" /></label>
+          <label style="justify-content:flex-end"><button class="btn btn-primary" onclick="fwConnCheck()" style="height:36px">🔍 확인</button></label>
         </div>
-        <div id="fwLookupResult" style="margin-top:10px;font-size:12.5px"></div>
-        <div class="sp-box-title" style="margin-top:18px">🧪 직접 분석</div>
-        <div style="font-size:11px;color:#9ca3af;margin-bottom:6px">한 줄에 하나씩: <code>출발지 → 목적지 : 포트</code> (예: <code>10.210.8.0/24 → 172.16.2.134 : 5175</code>)</div>
-        <textarea id="fwManualRules" rows="4" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%;font-family:'JetBrains Mono',monospace"></textarea>
-        <div style="text-align:right;margin-top:6px"><button class="btn btn-outline btn-sm" onclick="fwManualAnalyze()">🧭 분석</button></div>
+        <div style="font-size:11px;color:#9ca3af;margin-top:8px;line-height:1.6">출발지·목적지는 쉼표로 여러 개 넣을 수 있습니다. API가 연동된 방화벽은 장비의 '적용 정책 검색'으로 실제 정책을 확인하고(읽기 전용), 연동 안 된 방화벽은 경로만 알려 드립니다.</div>
       </div>
     </div>
 
-    <div class="sp-box">
-      <div class="sp-box-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <span>🌐 대역 <span id="fwNetCount" style="font-size:12px;font-weight:400;color:#9ca3af"></span></span>
-        <select id="fwNetFilter" onchange="renderFwNets()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"><option value="">전체 방화벽</option></select>
+    <div id="fccResult"></div>
+
+    <details class="sp-box" id="fwNetDetails">
+      <summary style="cursor:pointer;font-weight:700;font-size:14px;color:#374151;outline:none">🌐 대역 관리 <span id="fwNetCount" style="font-size:12px;font-weight:400;color:#9ca3af"></span> <span style="font-size:11px;font-weight:400;color:#9ca3af">· 가져온 대역의 방화벽 지정을 고칠 때만 펼치세요</span></summary>
+      <div style="display:flex;justify-content:flex-end;margin:10px 0">
+        <select id="fwNetFilter" onchange="renderFwNets()" style="padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"><option value="">전체 방화벽</option></select>
       </div>
       <table class="sp-table" id="fwNetTable"></table>
       <div class="fwc-w" style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center">
-        <input id="fn-cidr" placeholder="대역 (172.16.0.0/16, 10.1.1.5, ksm.co.kr …)" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:2;min-width:220px" />
-        <input id="fn-name" placeholder="이름/별칭 (예: 본사 사무망)" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:1;min-width:140px" />
-        <select id="fn-fw_id" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;min-width:140px"></select>
-        <input id="fn-memo" placeholder="메모" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:1;min-width:100px" />
+        <input id="fn-cidr" placeholder="대역 (172.16.0.0/16, 10.1.1.5, ksm.co.kr …)" style="padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:2;min-width:220px" />
+        <input id="fn-name" placeholder="이름/별칭 (예: 본사 사무망)" style="padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:1;min-width:140px" />
+        <select id="fn-fw_id" style="padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;min-width:140px"></select>
+        <input id="fn-memo" placeholder="메모" style="padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:1;min-width:100px" />
         <button class="btn btn-primary btn-sm" onclick="addFwNet()">+ 대역 추가</button>
       </div>
-    </div>
+    </details>
   </div>
 </div>
 
@@ -6095,6 +6095,29 @@ const FWA = (() => {
     }
     function pathToEdge(a) { const anc = ancestors(a), e = edgeOf(a); return anc.slice(0, anc.indexOf(e) + 1); }
 
+    // 출발지·목적지 위치 → 거치는 방화벽 순서 (출발 쪽부터)
+    function resolve(ls, ld, s, d) {
+      if (ls.kind === 'unknown' || ls.kind === 'unregistered' || ld.kind === 'unknown' || ld.kind === 'unregistered')
+        return { issue: [ls.kind === 'unknown' ? `출발지 '${s.text}' 해석 불가` : ls.kind === 'unregistered' ? `출발지 ${s.text} 미등록 대역` : '',
+          ld.kind === 'unknown' ? `목적지 '${d.text}' 해석 불가` : ld.kind === 'unregistered' ? `목적지 ${d.text} 미등록 대역` : ''].filter(Boolean).join(' · ') };
+      const sf = ls.fw, df = ld.fw;
+      if (ls.kind === 'net' && ld.kind === 'net') {
+        if (sf == null || df == null) return { issue: '대역에 방화벽이 지정되지 않음' };
+        if (ls.net === ld.net) return { noNeed: '같은 대역 안 통신 (방화벽 경유 없음)' };
+        return { fws: path(sf, df), via: '' };
+      }
+      if (ls.kind === 'net') {
+        if (sf == null) return { issue: '출발지 대역에 방화벽이 지정되지 않음' };
+        return ld.kind === 'any' ? { fws: [sf], via: '' } : { fws: pathToEdge(sf), via: '인터넷' };
+      }
+      if (ld.kind === 'net') {
+        if (df == null) return { issue: '목적지 대역에 방화벽이 지정되지 않음' };
+        return ls.kind === 'any' ? { fws: [df], via: '' } : { fws: pathToEdge(df).slice().reverse(), via: '인터넷' };
+      }
+      const e = defaultEdge();
+      if (e == null) return { issue: '출발지·목적지 모두 외부/any — 인터넷 경계 방화벽을 지정하세요' };
+      return { fws: [e], via: '외부↔외부' };
+    }
     // 규칙 목록 → 방화벽별 정책
     function analyze(rules, meta = {}) {
       const perFw = {};     // fwId → [{ src, dst, service, desc, role }]
@@ -6109,29 +6132,10 @@ const FWA = (() => {
           const ls = locate(s), ld = locate(d);
           const base = { no: idx + 1, src: s.text, dst: d.text, service: services.join(', '), desc: r.desc || '', srcPortNote,
             srcNet: ls.net ? (ls.net.name || ls.net.cidr) : '', dstNet: ld.net ? (ld.net.name || ld.net.cidr) : '' };
-          const bad = [ls, ld].find(x => x.kind === 'unknown' || x.kind === 'unregistered');
-          if (bad) {
-            issues.push({ ...base, reason: [ls.kind === 'unknown' ? `출발지 '${s.text}' 해석 불가` : ls.kind === 'unregistered' ? `출발지 ${s.text} 미등록 대역` : '',
-              ld.kind === 'unknown' ? `목적지 '${d.text}' 해석 불가` : ld.kind === 'unregistered' ? `목적지 ${d.text} 미등록 대역` : ''].filter(Boolean).join(' · ') });
-            continue;
-          }
-          let fws = [], via = '';
-          const sf = ls.fw, df = ld.fw;
-          if (ls.kind === 'net' && ld.kind === 'net') {
-            if (sf == null || df == null) { issues.push({ ...base, reason: '대역에 방화벽이 지정되지 않음' }); continue; }
-            if (ls.net === ld.net) { noNeed.push({ ...base, reason: '같은 대역 안 통신 (방화벽 경유 없음)' }); continue; }
-            fws = path(sf, df);
-          } else if (ls.kind === 'net' && (ld.kind === 'external' || ld.kind === 'any')) {
-            if (sf == null) { issues.push({ ...base, reason: '출발지 대역에 방화벽이 지정되지 않음' }); continue; }
-            fws = ld.kind === 'any' ? [sf] : pathToEdge(sf); via = ld.kind === 'any' ? '' : '인터넷';
-          } else if ((ls.kind === 'external' || ls.kind === 'any') && ld.kind === 'net') {
-            if (df == null) { issues.push({ ...base, reason: '목적지 대역에 방화벽이 지정되지 않음' }); continue; }
-            fws = ls.kind === 'any' ? [df] : pathToEdge(df).slice().reverse(); via = ls.kind === 'any' ? '' : '인터넷';
-          } else {
-            const e = defaultEdge();
-            if (e == null) { issues.push({ ...base, reason: '출발지·목적지 모두 외부/any — 인터넷 경계 방화벽을 지정하세요' }); continue; }
-            fws = [e]; via = '외부↔외부';
-          }
+          const rv = resolve(ls, ld, s, d);
+          if (rv.issue) { issues.push({ ...base, reason: rv.issue }); continue; }
+          if (rv.noNeed) { noNeed.push({ ...base, reason: rv.noNeed }); continue; }
+          const fws = rv.fws, via = rv.via;
           fws.forEach((f, i) => {
             let role = fws.length === 1 ? '단일' : i === 0 ? '출발 측' : i === fws.length - 1 ? '도착 측' : '경유';
             if (via === '인터넷' && ((ld.kind === 'external' && i === fws.length - 1) || (ls.kind === 'external' && i === 0))) role = '인터넷 경계';
@@ -6146,7 +6150,7 @@ const FWA = (() => {
       }
       return { perFw, issues, noNeed, meta };
     }
-    return { locate, path, pathToEdge, analyze, ancestors, dev };
+    return { locate, path, pathToEdge, analyze, resolve, ancestors, dev };
   }
   return { build, parseAddr, splitAddrs, parsePorts, rulesFromMemo, ip2n, n2ip };
 })();
@@ -6277,20 +6281,6 @@ async function deleteFwNet(id) {
   if (!confirm('이 대역을 삭제할까요?')) return;
   try { await api('DELETE', `/api/fw-networks/${id}`); loadFwCfg(); } catch (e) { alert(e.message); }
 }
-function fwLookup() {
-  const v = document.getElementById('fwLookupIp').value.trim(), out = document.getElementById('fwLookupResult');
-  if (!v) { out.innerHTML = ''; return; }
-  const E = FWA.build(fwCfg.devices, fwCfg.networks);
-  out.innerHTML = FWA.splitAddrs(v).map(a => {
-    const l = E.locate(a);
-    if (l.kind === 'net') {
-      const path = l.fw != null ? E.pathToEdge(l.fw).map(id => `<span class="${fwKindCls(E.dev[id]?.kind)}">${gwEsc(E.dev[id]?.name || id)}</span>`).join(' → ') + ' → 🌐' : '<span class="fwa-chip warn">방화벽 미지정</span>';
-      return `<div style="margin-bottom:6px"><b>${gwEsc(a.text)}</b> → 대역 <b>${gwEsc(l.net.name || l.net.cidr)}</b> <span style="color:#9ca3af">(${gwEsc(l.net.cidr)})</span>${l.alias ? ' <span class="fwa-chip">별칭 일치</span>' : ''}<div style="margin-top:3px">${path}</div></div>`;
-    }
-    const msg = { external: '외부(인터넷)' + (l.domain ? ' · 등록 안 된 도메인' : ''), unregistered: '⚠️ 사설 IP인데 등록된 대역에 없음', unknown: '⚠️ IP/도메인으로 읽을 수 없음', any: 'any (전체)' }[l.kind];
-    return `<div style="margin-bottom:6px"><b>${gwEsc(a.text)}</b> → ${msg}</div>`;
-  }).join('');
-}
 
 
 // ── 방화벽 API (Bluemax, 읽기 전용) ─────────────────────────
@@ -6408,6 +6398,107 @@ async function fwCheckCard(fwId, key) {
   function fwSetVerdict(_, i, html) { const el = document.getElementById(`fwv-${key}-${i}`); if (el) el.innerHTML = html; }
 }
 
+
+// ── 통신 확인: 출발지·목적지·포트 → 경로상 방화벽별 현재 정책 / 필요한 정책 ─────
+async function fwConnCheck() {
+  const srcT = document.getElementById('fcc-src').value.trim(), dstT = document.getElementById('fcc-dst').value.trim(), portT = document.getElementById('fcc-port').value.trim();
+  const out = document.getElementById('fccResult');
+  if (!srcT || !dstT) { alert('출발지와 목적지를 입력하세요'); return; }
+  await loadFwCfgData();
+  const E = FWA.build(fwCfg.devices, fwCfg.networks);
+  const services = FWA.parsePorts(portT);
+  const pairs = [];
+  for (const s of FWA.splitAddrs(srcT)) for (const d of FWA.splitAddrs(dstT)) {
+    const ls = E.locate(s), ld = E.locate(d);
+    pairs.push({ s, d, ls, ld, rv: E.resolve(ls, ld, s, d) });
+  }
+  const apiDevs = fwCfg.devices.filter(fwApiReady);
+  // 확인할 항목: 방화벽별 (pair, service)
+  const jobs = {};   // fwId → [{ pi, svc, check }]
+  pairs.forEach((p, pi) => {
+    // 경로를 모르면(미등록/해석 불가) API 연동 방화벽 전체에서 확인
+    const fws = p.rv.fws || (p.rv.issue && apiDevs.length ? apiDevs.map(d => d.id) : []);
+    p.fwList = fws; p.unknownPath = !p.rv.fws;
+    for (const f of fws) for (const svc of services) (jobs[f] ||= []).push({ pi, svc });
+  });
+  out.innerHTML = '<div class="sp-box" style="text-align:center;color:#9ca3af">확인 중…</div>';
+  const res = {};   // `${fw}|${pi}|${svc}` → { verdict, rule, probe, why }
+  await Promise.all(Object.entries(jobs).map(async ([fw, list]) => {
+    const dev = E.dev[fw];
+    if (!fwApiReady(dev)) { list.forEach(j => res[`${fw}|${j.pi}|${j.svc}`] = { verdict: 'noapi' }); return; }
+    const checks = [];
+    list.forEach((j, k) => {
+      const p = pairs[j.pi], src = fwRepIp(p.s.text, E), dst = fwRepIp(p.d.text, E), sv = fwRepService(j.svc);
+      if (!src || !dst || !sv) res[`${fw}|${j.pi}|${j.svc}`] = { verdict: 'skip', why: !sv ? '포트가 ANY라서 확인할 수 없음 (포트를 지정하세요)' : '도메인/해석 불가 주소라서 확인할 수 없음' };
+      else checks.push({ key: String(k), src, dst, ...sv });
+    });
+    if (!checks.length) return;
+    try {
+      const r = await api('POST', `/api/fw-devices/${fw}/rule-check`, { checks });
+      for (const v of r.results) {
+        const j = list[+v.key], c = checks.find(x => x.key === v.key);
+        res[`${fw}|${j.pi}|${j.svc}`] = { ...v, probe: `${c.src} → ${c.dst} ${c.proto}/${c.port} · 유입 ${v.zone || ''}${v.in_ifc ? ' (' + v.in_ifc + ')' : ''}` };
+      }
+    } catch (e) { list.forEach(j => { const k = `${fw}|${j.pi}|${j.svc}`; if (!res[k]) res[k] = { verdict: 'error', error: e.message }; }); }
+  }));
+  out.innerHTML = renderFwConn(pairs, services, res, E);
+  out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function renderFwConn(pairs, services, res, E) {
+  const locTxt = l => l.kind === 'net' ? (l.net.name || l.net.cidr) : { external: '외부(인터넷)', any: 'any', unregistered: '미등록 대역', unknown: '해석 불가' }[l.kind] || '';
+  const vb = v => !v ? '' : v.verdict === 'allow' ? `<span class="fwv fwv-allow" title="${gwEsc(v.probe || '')}">✅ 허용</span>`
+    : v.verdict === 'deny' ? `<span class="fwv fwv-deny" title="${gwEsc(v.probe || '')}">⛔ ${gwEsc(v.rule?.action || '거부')}</span>`
+    : v.verdict === 'none' ? `<span class="fwv fwv-none" title="${gwEsc(v.probe || '')}">➕ 정책 없음</span>`
+    : v.verdict === 'matched' ? `<span class="fwv fwv-none" title="${gwEsc(v.probe || '')}">정책 #${gwEsc(v.rule?.seq ?? v.rule?.id)}</span>`
+    : v.verdict === 'noapi' ? `<span class="fwv fwv-error" title="API 미연동 방화벽">❔ 직접 확인</span>`
+    : v.verdict === 'skip' ? `<span class="fwv fwv-error" title="${gwEsc(v.why || '')}">확인 불가</span>`
+    : `<span class="fwv fwv-error" title="${gwEsc(v.error || '')}">오류</span>`;
+  const ruleTxt = v => v?.rule ? `#${v.rule.seq ?? v.rule.id} ${v.rule.name || ''}${v.rule.use === 0 ? ' (사용 안함)' : ''}` : '';
+  const need = [], unsure = [];
+  let allowCnt = 0, total = 0;
+  const cards = pairs.map((p, pi) => {
+    const head = `<code>${gwEsc(p.s.text)}</code> <span style="color:#9ca3af;font-size:11px">${gwEsc(locTxt(p.ls))}</span> → <code>${gwEsc(p.d.text)}</code> <span style="color:#9ca3af;font-size:11px">${gwEsc(locTxt(p.ld))}</span>`;
+    if (p.rv.noNeed) return `<div class="fwa-card"><div class="fwa-head">${head}<span class="fwv fwv-allow" style="margin-left:auto">✅ ${gwEsc(p.rv.noNeed)}</span></div></div>`;
+    const rows = services.map(svc => {
+      const hops = p.fwList.map(f => ({ f, v: res[`${f}|${pi}|${svc}`] }));
+      total++;
+      if (!p.unknownPath && hops.length && hops.every(h => h.v?.verdict === 'allow')) allowCnt++;
+      for (const h of hops) {
+        const item = { fw: h.f, src: p.s.text, dst: p.d.text, svc, v: h.v };
+        if (p.unknownPath) { if (h.v && ['deny', 'none'].includes(h.v.verdict)) unsure.push(item); continue; }
+        if (!h.v || ['deny', 'none'].includes(h.v.verdict)) need.push(item);
+        else if (h.v.verdict !== 'allow') unsure.push(item);
+      }
+      const chain = hops.length ? hops.map(h => `<span style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;padding:4px 8px;border:1px solid #e5e7eb;border-radius:8px;background:#fff">
+          <span style="font-size:12px;font-weight:700"><span class="${fwKindCls(E.dev[h.f]?.kind)}" style="margin-right:4px">${gwEsc(E.dev[h.f]?.kind || '')}</span>${gwEsc(E.dev[h.f]?.name || h.f)}</span>${vb(h.v)}${ruleTxt(h.v) ? `<span style="font-size:10.5px;color:#6b7280">${gwEsc(ruleTxt(h.v))}</span>` : ''}</span>`).join('<span style="color:#9ca3af">→</span>')
+        : '<span style="color:#9ca3af;font-size:12px">확인할 방화벽 없음</span>';
+      return `<tr><td class="l" style="white-space:nowrap"><b>${gwEsc(svc)}</b></td><td class="l"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${chain}</div></td></tr>`;
+    }).join('');
+    const warn = p.rv.issue ? `<div style="padding:8px 14px;font-size:12px;color:#b45309;background:#fffbeb;border-bottom:1px solid #fde68a">⚠️ ${gwEsc(p.rv.issue)}${p.fwList.length ? ' — 경로를 알 수 없어 API 연동 방화벽 전체에서 확인한 결과입니다' : ''}</div>` : '';
+    return `<div class="fwa-card"><div class="fwa-head">${head}</div>${warn}<table class="sp-table"><tbody>${rows}</tbody></table></div>`;
+  }).join('');
+  // 요약
+  const anyUnknownPath = pairs.some(p => p.unknownPath && !p.rv.noNeed);
+  let banner;
+  if (need.length) banner = `<div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:12px 16px;font-weight:700">❌ 현재 설정으로는 통신 불가 — 아래 ${new Set(need.map(n => n.fw)).size}개 방화벽에 정책 추가가 필요합니다</div>`;
+  else if (!unsure.length && !anyUnknownPath && total && allowCnt === total) banner = `<div style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:10px;padding:12px 16px;font-weight:700">✅ 현재 설정으로 통신 가능 (경로상 모든 방화벽에서 허용)</div>`;
+  else if (!total && pairs.every(p => p.rv.noNeed)) banner = `<div style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:10px;padding:12px 16px;font-weight:700">✅ 방화벽을 거치지 않는 통신입니다</div>`;
+  else banner = `<div style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:12px 16px;font-weight:700">⚠️ 일부는 확인하지 못했습니다 — 아래 항목은 직접 확인해 주세요</div>`;
+  const policyRows = [...need.map(n => ({ ...n, kind: 'need' })), ...unsure.map(n => ({ ...n, kind: 'unsure' }))];
+  window.__fccText = need.map(n => `[${E.dev[n.fw]?.name || n.fw}] ${n.src} → ${n.dst}  ${n.svc}  허용${n.v?.verdict === 'deny' ? `  (정책 ${ruleTxt(n.v)} 보다 위에)` : ''}`).join('\n');
+  const policy = policyRows.length ? `<div class="fwa-card" style="border-color:${need.length ? '#fecaca' : '#fde68a'}"><div class="fwa-head" style="background:${need.length ? '#fef2f2' : '#fffbeb'}"><b>📝 넣어야 할 정책</b>
+      ${need.length ? `<button class="btn btn-outline btn-sm" style="margin-left:auto" onclick="navigator.clipboard.writeText(window.__fccText).then(()=>showToast('복사했습니다'))">📋 복사</button>` : ''}</div>
+    <table class="sp-table"><thead><tr><th style="text-align:left">방화벽</th><th style="text-align:left">출발지</th><th style="text-align:left">목적지</th><th style="text-align:left">서비스</th><th style="text-align:left">동작</th><th style="text-align:left">비고</th></tr></thead><tbody>
+    ${policyRows.map(n => `<tr><td class="l" style="white-space:nowrap"><span class="${fwKindCls(E.dev[n.fw]?.kind)}">${gwEsc(E.dev[n.fw]?.kind || '')}</span> <b>${gwEsc(E.dev[n.fw]?.name || n.fw)}</b></td>
+      <td class="l"><code>${gwEsc(n.src)}</code></td><td class="l"><code>${gwEsc(n.dst)}</code></td><td class="l"><b>${gwEsc(n.svc)}</b></td>
+      <td class="l">${n.kind === 'need' ? '<span class="fwv fwv-allow">허용 추가</span>' : vb(n.v)}</td>
+      <td class="l" style="font-size:12px;color:#6b7280">${n.kind === 'need'
+        ? (n.v?.verdict === 'deny' ? `거부 정책 <b>${gwEsc(ruleTxt(n.v))}</b>에 걸림 → 그보다 위 순서에 허용 정책 필요` : n.v?.verdict === 'none' ? '일치하는 정책 없음 (기본 차단)' : '')
+        : n.v?.verdict === 'noapi' ? 'API 미연동 방화벽 — 장비에서 직접 확인 필요' : gwEsc(n.v?.why || n.v?.error || (n.v ? '경로 미상 상태의 결과 — 대역 등록 후 다시 확인 권장' : ''))}</td></tr>`).join('')}
+    </tbody></table></div>` : '';
+  return `<div class="sp-box"><div class="sp-box-title">결과</div>${banner}<div style="margin-top:12px">${policy}${cards}</div></div>`;
+}
+
 // ── 정책 분석 결과 ──────────────────────────────────────────
 async function openFwAnalysis({ title, doc, period, requester, rules }) {
   await loadFwCfgData();
@@ -6462,13 +6553,6 @@ function fwAnalysisChips(rules) {
   if (!fwCfg.devices.length || !rules || !rules.length) return '';
   const E = FWA.build(fwCfg.devices, fwCfg.networks), r = E.analyze(rules);
   return Object.entries(r.perFw).map(([id, rows]) => `<span class="fwa-chip">🧱 ${gwEsc(E.dev[id]?.name || id)} ${rows.length}</span>`).join('') + (r.issues.length ? `<span class="fwa-chip warn">⚠️ 확인 ${r.issues.length}</span>` : '');
-}
-function fwManualAnalyze() {
-  const rules = document.getElementById('fwManualRules').value.split('\n').map(l => {
-    const m = l.match(/^\s*(.+?)\s*(?:→|->|>)\s*(.+?)(?:\s*:\s*([^:]+))?\s*$/);
-    return m ? { src: m[1], dst: m[2], dstPort: m[3] || 'any', srcPort: '', desc: '' } : null;
-  }).filter(Boolean);
-  openFwAnalysis({ title: '직접 분석', rules });
 }
 function gwInboxFwRules(r) {
   const items = (r.items || []).filter(x => x && (x.src || x.dst));
