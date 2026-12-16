@@ -6465,7 +6465,7 @@ async function fwConnCheck() {
       const r = await api('POST', `/api/fw-devices/${fw}/rule-check`, { checks });
       for (const v of r.results) {
         const j = list[+v.key], c = checks.find(x => x.key === v.key);
-        res[`${fw}|${j.pi}|${j.svc}`] = { ...v, probe: `${c.src} → ${c.dst} ${c.proto}/${c.port} · 유입 ${v.zone || ''}${v.in_ifc ? ' (' + v.in_ifc + ')' : ''}` };
+        res[`${fw}|${j.pi}|${j.svc}`] = { ...v, probeTxt: `${c.src} → ${c.dst} ${c.proto}/${c.port} · 유입 ${v.zone || ''}${v.in_ifc ? ' (' + v.in_ifc + ')' : ''}` };
       }
     } catch (e) { list.forEach(j => { const k = `${fw}|${j.pi}|${j.svc}`; if (!res[k]) res[k] = { verdict: 'error', error: e.message }; }); }
   }));
@@ -6474,14 +6474,23 @@ async function fwConnCheck() {
 }
 function renderFwConn(pairs, services, res, E) {
   const locTxt = l => l.kind === 'net' ? (l.net.name || l.net.cidr) : { external: '외부(인터넷)', any: 'any', unregistered: '미등록 대역', unknown: '해석 불가' }[l.kind] || '';
-  const vb = v => !v ? '' : v.verdict === 'allow' ? `<span class="fwv fwv-allow" title="${gwEsc(v.probe || '')}">✅ 허용</span>`
-    : v.verdict === 'deny' ? `<span class="fwv fwv-deny" title="${gwEsc(v.probe || '')}">⛔ ${gwEsc(v.rule?.action || '거부')}</span>`
-    : v.verdict === 'none' ? `<span class="fwv fwv-none" title="${gwEsc(v.probe || '')}">➕ 정책 없음</span>`
-    : v.verdict === 'matched' ? `<span class="fwv fwv-none" title="${gwEsc(v.probe || '')}">정책 #${gwEsc(v.rule?.seq ?? v.rule?.id)}</span>`
+  const vb = v => !v ? '' : v.verdict === 'allow' ? `<span class="fwv fwv-allow" title="${gwEsc(v.probeTxt || '')}">✅ 허용</span>`
+    : v.verdict === 'deny' ? `<span class="fwv fwv-deny" title="${gwEsc(v.probeTxt || '')}">⛔ ${gwEsc(v.rule?.action || '거부')}</span>`
+    : v.verdict === 'none' ? `<span class="fwv fwv-none" title="${gwEsc(v.probeTxt || '')}">➕ 정책 없음</span>`
+    : v.verdict === 'matched' ? `<span class="fwv fwv-none" title="${gwEsc(v.probeTxt || '')}">정책 #${gwEsc(v.rule?.seq ?? v.rule?.id)}</span>`
     : v.verdict === 'noapi' ? `<span class="fwv fwv-error" title="API 미연동 방화벽">❔ 직접 확인</span>`
     : v.verdict === 'skip' ? `<span class="fwv fwv-error" title="${gwEsc(v.why || '')}">확인 불가</span>`
     : `<span class="fwv fwv-error" title="${gwEsc(v.error || '')}">오류</span>`;
   const ruleTxt = v => v?.rule ? `#${v.rule.seq ?? v.rule.id} ${v.rule.name || ''}${v.rule.use === 0 ? ' (사용 안함)' : ''}` : '';
+  // 방화벽에 실제로 보낸 검사값 / 걸린 정책 목록 / 다른 Zone 결과
+  const detail = v => {
+    if (!v || !v.probe) return '';
+    const p = v.probe, hits = v.hits || [];
+    let h = `<span style="font-size:10px;color:#9ca3af;white-space:nowrap">검사: ${gwEsc(p.src)} → ${gwEsc(p.dst)} ${gwEsc(p.proto)}/${gwEsc(p.port)} · 유입 ${gwEsc(p.zone)}${p.ifc ? ' (' + gwEsc(p.ifc) + ')' : ''}</span>`;
+    if (hits.length > 1) h += `<span style="font-size:10px;color:#6b7280;cursor:help" title="${gwEsc(hits.map(x => `#${x.seq} ${x.name} [${x.action || '?'}]${x.use === 0 ? ' (사용 안함)' : ''}`).join('\n'))}">걸린 정책 ${hits.length}개 (마우스를 올려 보기)</span>`;
+    if (v.alt && v.alt.length) h += `<span style="font-size:10.5px;color:#b45309;white-space:normal;max-width:240px;text-align:center">⚠️ 유입 Zone을 ${gwEsc(v.alt.map(a => a.zone).join('/'))}(으)로 보면 #${gwEsc(v.alt[0].rule.seq)} ${gwEsc(v.alt[0].rule.name)} 허용 — Zone 판정 확인 필요</span>`;
+    return h;
+  };
   const need = [], unsure = [];
   let allowCnt = 0, total = 0;
   const cards = pairs.map((p, pi) => {
@@ -6498,7 +6507,7 @@ function renderFwConn(pairs, services, res, E) {
         else if (h.v.verdict !== 'allow') unsure.push(item);
       }
       const chain = hops.length ? hops.map(h => `<span style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;padding:4px 8px;border:1px solid #e5e7eb;border-radius:8px;background:#fff">
-          <span style="font-size:12px;font-weight:700"><span class="${fwKindCls(E.dev[h.f]?.kind)}" style="margin-right:4px">${gwEsc(E.dev[h.f]?.kind || '')}</span>${gwEsc(E.dev[h.f]?.name || h.f)}</span>${vb(h.v)}${ruleTxt(h.v) ? `<span style="font-size:10.5px;color:#6b7280">${gwEsc(ruleTxt(h.v))}</span>` : ''}</span>`).join('<span style="color:#9ca3af">→</span>')
+          <span style="font-size:12px;font-weight:700"><span class="${fwKindCls(E.dev[h.f]?.kind)}" style="margin-right:4px">${gwEsc(E.dev[h.f]?.kind || '')}</span>${gwEsc(E.dev[h.f]?.name || h.f)}</span>${vb(h.v)}${ruleTxt(h.v) ? `<span style="font-size:10.5px;color:#6b7280">${gwEsc(ruleTxt(h.v))}</span>` : ''}${detail(h.v)}</span>`).join('<span style="color:#9ca3af">→</span>')
         : '<span style="color:#9ca3af;font-size:12px">확인할 방화벽 없음</span>';
       return `<tr><td class="l" style="white-space:nowrap"><b>${gwEsc(svc)}</b></td><td class="l"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${chain}</div></td></tr>`;
     }).join('');
@@ -6522,6 +6531,7 @@ function renderFwConn(pairs, services, res, E) {
       <td class="l">${n.kind === 'need' ? '<span class="fwv fwv-allow">허용 추가</span>' : vb(n.v)}</td>
       <td class="l" style="font-size:12px;color:#6b7280">${n.kind === 'need'
         ? (n.v?.verdict === 'deny' ? `거부 정책 <b>${gwEsc(ruleTxt(n.v))}</b>에 걸림 → 그보다 위 순서에 허용 정책 필요` : n.v?.verdict === 'none' ? '일치하는 정책 없음 (기본 차단)' : '')
+          + (n.v?.alt?.length ? `<div style="color:#b45309">⚠️ 유입 Zone을 ${gwEsc(n.v.alt.map(a => a.zone).join('/'))}(으)로 보면 허용됨 (#${gwEsc(n.v.alt[0].rule.seq)} ${gwEsc(n.v.alt[0].rule.name)}) — 실제로는 통신될 수 있음</div>` : '')
         : n.v?.verdict === 'noapi' ? 'API 미연동 방화벽 — 장비에서 직접 확인 필요' : gwEsc(n.v?.why || n.v?.error || (n.v ? '경로 미상 상태의 결과 — 대역 등록 후 다시 확인 권장' : ''))}</td></tr>`).join('')}
     </tbody></table></div>` : '';
   return `<div class="sp-box"><div class="sp-box-title">결과</div>${banner}<div style="margin-top:12px">${policy}${cards}</div></div>`;

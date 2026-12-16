@@ -830,15 +830,29 @@ app.post('/api/fw-devices/:id/rule-check', authMiddleware, requireWrite, async (
         const body = { zone, protocol: pid, src: c.src, dst: c.dst, time };
         if (proto !== 'ICMP' || c.port != null) body.dst_port = +(c.port || 0);
         if (proto !== 'ICMP') body.src_port = 50000;
-        let hits;
-        try { hits = await bluemax.call(dev, 'POST', '/po/fw/4/apply-rules/search', body); }
-        catch (e) { if (e.status === 400) hits = await bluemax.call(dev, 'POST', '/po/fw/4/apply-rules/search', { ...body, vlan: 1, app: '' }); else throw e; }
-        const hit = (Array.isArray(hits) ? hits : [])[0];
-        if (!hit) { r.verdict = 'none'; }
-        else {
-          const rule = ruleById[hit.fw_rule_id] || {};
-          r.rule = { id: hit.fw_rule_id, seq: hit.seq, name: rule.name || '', action: ACTION[rule.action] || '', use: rule.use, desc: rule.desc || '' };
-          r.verdict = rule.action === 1 ? 'allow' : rule.action ? 'deny' : 'matched';
+        const search = async (b) => {
+          let hits;
+          try { hits = await bluemax.call(dev, 'POST', '/po/fw/4/apply-rules/search', b); }
+          catch (e) { if (e.status === 400) hits = await bluemax.call(dev, 'POST', '/po/fw/4/apply-rules/search', { ...b, vlan: 1, app: '' }); else throw e; }
+          // 걸리는 정책이 여러 개면 순번(seq)이 가장 앞선, 사용 중인 정책이 실제 적용 정책
+          const list = (Array.isArray(hits) ? hits : []).map(h => {
+            const rule = ruleById[h.fw_rule_id] || {};
+            return { id: h.fw_rule_id, seq: h.seq, name: rule.name || '', actionCode: rule.action, action: ACTION[rule.action] || '', use: rule.use, desc: rule.desc || '' };
+          }).sort((a, b) => (+a.seq || 1e9) - (+b.seq || 1e9));
+          const eff = list.find(x => x.use !== 0) || null;
+          return { list, eff, verdict: !eff ? 'none' : eff.actionCode === 1 ? 'allow' : eff.actionCode ? 'deny' : 'matched' };
+        };
+        const main = await search(body);
+        r.verdict = main.verdict;
+        if (main.eff) { const { actionCode, ...rule } = main.eff; r.rule = rule; }
+        r.hits = main.list.map(({ actionCode, ...x }) => x);
+        r.probe = { src: c.src, dst: c.dst, proto, port: body.dst_port, zone: BM_ZONE[zone], ifc: r.in_ifc || '' };
+        // 허용이 아니면 다른 유입 Zone으로도 검사 → Zone 판정 차이인지 알려 줌
+        if (r.verdict !== 'allow') {
+          r.alt = [];
+          for (const z of [1, 2, 3].filter(z => z !== zone)) {
+            try { const a = await search({ ...body, zone: z }); if (a.verdict === 'allow') r.alt.push({ zone: BM_ZONE[z], rule: (({ actionCode, ...x }) => x)(a.eff) }); } catch (e) {}
+          }
         }
       } catch (e) { r.verdict = 'error'; r.error = e.message; }
       results.push(r);
