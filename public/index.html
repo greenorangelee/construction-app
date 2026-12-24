@@ -541,6 +541,9 @@
     .az-st { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:9px; white-space:nowrap; }
     .az-st-pending { background:#f3f4f6; color:#4b5563; } .az-st-applying, .az-st-waiting { background:#dbeafe; color:#1d4ed8; }
     .az-st-done { background:#dcfce7; color:#15803d; } .az-st-failed { background:#fee2e2; color:#b91c1c; } .az-st-unknown { background:#fef3c7; color:#92400e; }
+    .az-rel { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:9px; white-space:nowrap; }
+    .az-rel-same { background:#fee2e2; color:#b91c1c; } .az-rel-covered { background:#ffedd5; color:#c2410c; } .az-rel-covers { background:#fef3c7; color:#92400e; } .az-rel-partial { background:#fef9c3; color:#854d0e; }
+    .az-ovb { cursor:pointer; border:none; }
     .az-apply { display:flex; align-items:center; gap:8px; flex-wrap:wrap; border-top:1px solid #f3f4f6; margin-top:10px; padding-top:10px; }
     .sp-cards { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
     @media (max-width: 1000px) { .sp-cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
@@ -4521,6 +4524,7 @@
         </div>
         <div style="display:flex;gap:6px;margin-top:14px">
           <button class="btn btn-primary" id="azSubmit" onclick="azSubmit()" style="flex:1">＋ 대기열에 추가</button>
+          <button class="btn btn-outline" onclick="azCheckOverlap()" title="Azure의 기존 규칙·대기열과 겹치는지 확인">🔍 겹침 확인</button>
           <button class="btn btn-outline" onclick="azResetForm(true)" title="입력값을 모두 비움 (추가 후에는 원본/대상 형식은 유지)">초기화</button>
         </div>
       </div>
@@ -4546,6 +4550,21 @@
           </span>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Azure: 겹치는 규칙 -->
+<div class="modal-overlay" id="azOvModal">
+  <div class="modal" style="max-width:1050px;width:95vw">
+    <div class="modal-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div><div class="modal-title" id="azOvTitle">⚠️ 겹치는 규칙이 있습니다</div><div id="azOvSub" style="font-size:12px;color:#6b7280;margin-top:2px"></div></div>
+      <button class="modal-close" onclick="azOvClose(false)">✕</button>
+    </div>
+    <div class="modal-body" id="azOvBody" style="max-height:65vh;overflow:auto"></div>
+    <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:6px">
+      <button class="btn btn-outline" onclick="azOvClose(false)" id="azOvCancel">취소</button>
+      <button class="btn btn-primary" onclick="azOvClose(true)" id="azOvOk">그래도 대기열에 추가</button>
     </div>
   </div>
 </div>
@@ -6983,6 +7002,11 @@ async function azSubmit() {
   if (!body.rcg_name || !body.collection_name) { alert('규칙 컬렉션 그룹과 규칙 컬렉션을 선택하세요'); return; }
   const col = azCurCol();
   if (col && col.rule_names.includes(body.form.name)) { alert(`이 컬렉션에 같은 이름의 규칙(${body.form.name})이 이미 있습니다`); return; }
+  // 추가 전에 겹치는 규칙 확인
+  try {
+    const list = await azOverlapReq();
+    if (list.length && !(await azOvShow(list, { title: `⚠️ 겹치는 규칙이 ${list.length}건 있습니다`, sub: azOvSubText(list) + ' — 그래도 추가할지 확인하세요', ask: true }))) return;
+  } catch (e) { alert(e.message); return; }
   try {
     if (AZ.editId) { await api('PUT', `/api/azure/queue/${AZ.editId}`, body); showToast('대기열 항목을 수정했습니다'); }
     else { await api('POST', '/api/azure/queue', body); showToast('대기열에 추가했습니다'); }
@@ -6992,6 +7016,58 @@ async function azSubmit() {
     azLoadQueue();
   } catch (e) { alert(e.message); }
 }
+
+// ── 겹치는 규칙 ──
+const AZ_REL = { same: ['동일', '같은 규칙이 이미 있습니다'], covered: ['이미 포함됨', '기존 규칙 범위 안에 있습니다'], covers: ['기존 규칙 포함', '새 규칙이 기존 규칙을 포함합니다'], partial: ['일부 겹침', '출발지·목적지·포트 일부가 겹칩니다'] };
+let azOvResolve = null;
+function azOvHtml(list) {
+  return `<table class="sp-table"><thead><tr><th style="text-align:left">관계</th><th style="text-align:left">위치</th><th style="text-align:left">규칙</th><th style="text-align:left">겹치는 원본</th><th style="text-align:left">겹치는 대상</th><th style="text-align:left">겹치는 서비스</th><th style="text-align:left">참고</th></tr></thead><tbody>` +
+    list.map(o => {
+      const [lab, desc] = AZ_REL[o.relation] || [o.relation, ''];
+      const deny = o.action === 'Deny';
+      const tip = o.where === 'queue' ? '대기열에 이미 있는 항목'
+        : deny ? '⛔ 거부 규칙 — 우선순위가 더 높으면 새 허용 규칙이 동작하지 않을 수 있습니다'
+        : o.relation === 'covered' || o.relation === 'same' ? '✅ 이미 허용되어 있어 추가하지 않아도 됩니다' : '';
+      return `<tr>
+        <td class="l"><span class="az-rel az-rel-${o.relation}" title="${azEsc(desc)}">${lab}</span></td>
+        <td class="l" style="white-space:nowrap">${o.where === 'queue' ? `<span class="az-st az-st-pending">대기열 #${o.queue_id}</span>` : `<span class="az-st ${deny ? 'az-st-failed' : 'az-st-done'}">${deny ? '거부' : '허용'}</span>`}
+          <div style="font-size:11px;color:#6b7280;margin-top:2px">${azEsc(o.rcg)}${o.rcg_priority != null ? ` (${o.rcg_priority})` : ''} › <b>${azEsc(o.collection)}</b>${o.collection_priority != null ? ` (${o.collection_priority})` : ''}</div></td>
+        <td class="l"><b>${azEsc(o.rule)}</b></td>
+        <td class="l"><code>${(o.detail?.src || []).map(azEsc).join('<br>')}</code></td>
+        <td class="l"><code>${(o.detail?.dst || []).map(azEsc).join('<br>')}</code></td>
+        <td class="l"><code>${(o.detail?.svc || []).map(azEsc).join(', ')}</code></td>
+        <td class="l" style="font-size:11.5px;color:${deny ? '#b91c1c' : '#4b5563'};max-width:220px">${tip}</td></tr>`;
+    }).join('') + '</tbody></table>';
+}
+function azOvShow(list, { title, sub, ask }) {
+  document.getElementById('azOvTitle').textContent = title;
+  document.getElementById('azOvSub').innerHTML = sub || '';
+  document.getElementById('azOvBody').innerHTML = list.length ? azOvHtml(list) : '<div style="padding:24px;text-align:center;color:#15803d">✅ 겹치는 규칙이 없습니다</div>';
+  document.getElementById('azOvOk').style.display = ask ? '' : 'none';
+  document.getElementById('azOvCancel').textContent = ask ? '취소' : '닫기';
+  openModal('azOvModal');
+  return new Promise(r => { azOvResolve = r; });
+}
+function azOvClose(ok) { closeModal('azOvModal'); if (azOvResolve) { azOvResolve(ok); azOvResolve = null; } }
+function azOvSubText(list) {
+  const c = r => list.filter(o => o.relation === r).length;
+  return [['same', '동일'], ['covered', '이미 포함됨'], ['covers', '기존 규칙 포함'], ['partial', '일부 겹침']].filter(([r]) => c(r)).map(([r, l]) => `${l} ${c(r)}건`).join(' · ')
+    + (list.some(o => o.action === 'Deny') ? ' · <b style="color:#b91c1c">거부 규칙과 겹침</b>' : '');
+}
+async function azOverlapReq() {
+  const body = { policy_id: AZ.policy?.id, rule_type: azType(), form: azReadForm(), exclude_id: AZ.editId };
+  return (await api('POST', '/api/azure/overlap', body)).overlaps;
+}
+async function azCheckOverlap() {
+  if (!AZ.policy) { alert('정책을 먼저 선택하세요'); return; }
+  try { const list = await azOverlapReq(); azOvShow(list, { title: list.length ? `⚠️ 겹치는 규칙 ${list.length}건` : '겹침 확인', sub: list.length ? azOvSubText(list) : '' }); }
+  catch (e) { alert(e.message); }
+}
+function azShowQueueOverlap(id) {
+  const q = AZ.queue.find(x => x.id === id); if (!q?.overlap) return;
+  azOvShow(q.overlap.top || [], { title: `⚠️ ${q.rule_name} — 겹치는 규칙 ${q.overlap.count}건`, sub: (q.overlap.count > (q.overlap.top || []).length ? `상위 ${q.overlap.top.length}건만 표시 · ` : '') + '대기열에 넣을 때 기준입니다. 수정하면 다시 확인합니다.' });
+}
+
 // 대기열
 async function azLoadQueue() {
   const st = document.querySelector('input[name=azQf]:checked')?.value || 'open';
@@ -7031,7 +7107,7 @@ function azRenderQueue() {
       return `<tr${sel.has(q.id) ? ' style="background:#eff6ff"' : ''}>
         <td>${can ? `<input type="checkbox" ${sel.has(q.id) ? 'checked' : ''} onchange="azSelToggle(${q.id}, this.checked)" />` : ''}</td>
         <td class="l" style="white-space:nowrap"><div style="font-size:11px;color:#9ca3af">${azEsc(q.policy_name || azLast(q.policy_id))}</div>${azEsc(q.rcg_name)} › <b>${azEsc(q.collection_name)}</b></td>
-        <td class="l"><b>${azEsc(q.rule_name)}</b><div style="font-size:10.5px;color:#9ca3af">${q.rule_type === 'network' ? '네트워크' : '애플리케이션'}${q.rule?.description ? ' · ' + azEsc(q.rule.description) : ''}</div></td>
+        <td class="l"><b>${azEsc(q.rule_name)}</b>${q.overlap && q.status !== 'done' ? ` <button class="az-rel az-rel-${q.overlap.worst} az-ovb" onclick="azShowQueueOverlap(${q.id})" title="눌러서 겹치는 규칙 보기">⚠️ ${q.overlap.worst === 'same' ? '동일 규칙' : '겹침'} ${q.overlap.count}</button>` : ''}<div style="font-size:10.5px;color:#9ca3af">${q.rule_type === 'network' ? '네트워크' : '애플리케이션'}${q.rule?.description ? ' · ' + azEsc(q.rule.description) : ''}</div></td>
         <td class="l"><code>${s.src}</code></td><td class="l"><code>${s.dst}</code></td><td class="l" style="white-space:nowrap"><b>${s.svc}</b></td>
         <td class="l"><span class="az-st az-st-${cls}">${lab}</span>${q.error ? `<div style="font-size:10.5px;color:${q.status === 'failed' ? '#b91c1c' : '#92400e'};max-width:260px;white-space:normal;margin-top:3px">${azEsc(q.error)}</div>` : ''}
           ${q.applied_at ? `<div style="font-size:10px;color:#9ca3af">${azEsc(String(q.applied_at).slice(0, 16).replace('T', ' '))} ${azEsc(q.applied_by || '')}</div>` : ''}</td>
