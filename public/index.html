@@ -511,6 +511,7 @@
     .fwc-kind { font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:9px; white-space:nowrap; }
     .fwc-k-메인 { background:#fee2e2; color:#b91c1c; } .fwc-k-서버팜 { background:#ede9fe; color:#6d28d9; } .fwc-k-Azure { background:#dbeafe; color:#1d4ed8; }
     .fwc-k-지사VPN { background:#dcfce7; color:#15803d; } .fwc-k-기타 { background:#f3f4f6; color:#4b5563; }
+    .fwc-k-L3스위치, .fwc-k-라우터 { background:#e0f2fe; color:#0369a1; }
     .fwa-card { border:1px solid #e5e7eb; border-radius:10px; margin-bottom:14px; overflow:hidden; }
     .fwa-head { display:flex; align-items:center; gap:8px; padding:10px 14px; background:#f9fafb; border-bottom:1px solid #e5e7eb; flex-wrap:wrap; }
     .fwa-role { font-size:10.5px; padding:1px 6px; border-radius:8px; background:#f3f4f6; color:#4b5563; white-space:nowrap; }
@@ -519,6 +520,28 @@
     .fwa-chip.warn { background:#fef3c7; color:#92400e; }
     .fwv { display:inline-block; font-size:11px; font-weight:700; padding:2px 7px; border-radius:9px; white-space:nowrap; }
     .fwv-allow { background:#dcfce7; color:#15803d; } .fwv-deny { background:#fee2e2; color:#b91c1c; } .fwv-none { background:#e0e7ff; color:#3730a3; } .fwv-error { background:#f3f4f6; color:#6b7280; }
+    .az-layout { display:grid; grid-template-columns:420px 1fr; gap:16px; align-items:start; }
+    @media (max-width: 1100px) { .az-layout { grid-template-columns:1fr; } }
+    .az-blade { border-top:3px solid #0078d4; }
+    .az-blade-title { font-size:18px; font-weight:700; color:#1f2937; margin-bottom:2px; }
+    .az-help { font-size:12px; color:#6b7280; margin-bottom:12px; }
+    .az-f { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:#374151; margin-top:10px; }
+    .az-f i { color:#c0392b; font-style:normal; }
+    .az-tree { margin-left:14px; padding-left:12px; border-left:2px solid #e5e7eb; }
+    .az-seg { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12.5px; }
+    .az-seg label { display:flex; align-items:center; gap:4px; cursor:pointer; }
+    .az-multi { border:1.5px solid #e5e7eb; border-radius:6px; background:#fff; }
+    .az-multi input.az-ms-q { width:100%; border:none; border-bottom:1px solid #f3f4f6; padding:6px 10px; font-size:12px; outline:none; box-sizing:border-box; }
+    .az-multi .az-ms-list { max-height:170px; overflow:auto; padding:4px 0; }
+    .az-multi label { display:flex; align-items:center; gap:6px; padding:3px 10px; font-size:12px; cursor:pointer; }
+    .az-multi label:hover { background:#f9fafb; }
+    .az-multi .az-ms-sel { padding:4px 10px; font-size:11px; color:#0078d4; border-top:1px solid #f3f4f6; }
+    .az-q td { font-size:12px; vertical-align:top; }
+    .az-q code { font-size:11.5px; }
+    .az-st { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:9px; white-space:nowrap; }
+    .az-st-pending { background:#f3f4f6; color:#4b5563; } .az-st-applying, .az-st-waiting { background:#dbeafe; color:#1d4ed8; }
+    .az-st-done { background:#dcfce7; color:#15803d; } .az-st-failed { background:#fee2e2; color:#b91c1c; } .az-st-unknown { background:#fef3c7; color:#92400e; }
+    .az-apply { display:flex; align-items:center; gap:8px; flex-wrap:wrap; border-top:1px solid #f3f4f6; margin-top:10px; padding-top:10px; }
     .sp-cards { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
     @media (max-width: 1000px) { .sp-cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     .sp-card { background:#fff; border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; box-shadow:0 1px 4px rgba(0,0,0,0.06); }
@@ -2312,6 +2335,7 @@
       <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices">🔌 네트워크 장비</button>
       <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw">🔥 방화벽 정책요청</button>
       <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg">🧱 방화벽 구성</button>
+      <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure">☁️ Azure 정책</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox">📬 공사 요청함</button>
@@ -2626,6 +2650,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-ip">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-ip">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-ip">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-ip">☁️ Azure 정책</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-ip">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-ip">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-ip">📬 공사 요청함</button>
@@ -2845,6 +2870,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-c">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-c">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-c">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-c">☁️ Azure 정책</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-c">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-c">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-c">📬 공사 요청함</button>
@@ -3107,6 +3133,7 @@
         <button class="nav-tab active" onclick="switchTab('devices')" id="tab-devices-d">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-d">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-d">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-d">☁️ Azure 정책</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-d">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-d">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-d">📬 공사 요청함</button>
@@ -3510,6 +3537,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-incident">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-incident">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-incident">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-incident">☁️ Azure 정책</button>
         <button class="nav-tab active" onclick="switchTab('incident')" id="tab-incident-incident">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-incident">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-incident">📬 공사 요청함</button>
@@ -3739,6 +3767,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-conreq">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-conreq">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-conreq">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-conreq">☁️ Azure 정책</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-conreq">🚨 장애 이력</button>
         <button class="nav-tab active" onclick="switchTab('conreq')" id="tab-conreq-conreq">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-conreq">📬 공사 요청함</button>
@@ -4006,6 +4035,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-conbox">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-conbox">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-conbox">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-conbox">☁️ Azure 정책</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-conbox">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-conbox">📋 공사 요청</button>
         <button class="nav-tab active" onclick="switchTab('conbox')" id="tab-conbox-conbox">📬 공사 요청함</button>
@@ -4078,6 +4108,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-spend">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-spend">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-spend">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-spend">☁️ Azure 정책</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-spend">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-spend">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-spend">📬 공사 요청함</button>
@@ -4150,6 +4181,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-gwinbox">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-gwinbox">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-gwinbox">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-gwinbox">☁️ Azure 정책</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-gwinbox">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-gwinbox">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-gwinbox">📬 공사 요청함</button>
@@ -4227,6 +4259,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-fwcfg">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-fwcfg">🔥 방화벽 정책요청</button>
         <button class="nav-tab active" onclick="switchTab('fwcfg')" id="tab-fwcfg-fwcfg">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-fwcfg">☁️ Azure 정책</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-fwcfg">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-fwcfg">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-fwcfg">📬 공사 요청함</button>
@@ -4248,26 +4281,43 @@
       <div style="font-size:12.5px;color:#78350f;line-height:1.7">
         <b>🧱 방화벽 구성</b> — 방화벽을 <b>상위 방화벽</b>으로 이어서 등록하고(예: 서버팜·Azure·지사 VPN → 메인), 각 방화벽 아래 <b>대역</b>을 등록하면
         방화벽 정책 요청서의 출발지·목적지를 보고 <b>어느 방화벽에 어떤 정책을 넣어야 하는지</b> 정리해 줍니다.
-        인터넷으로 나가는 방화벽은 <b>인터넷 경계</b>로 표시하세요. 대역 칸에는 <code>172.16.0.0/16</code>, <code>10.1.1.5</code>, <code>10.1.1.1~10.1.1.50</code>, <code>ksm.co.kr</code>(도메인)을 쉼표로 여러 개 넣을 수 있고,
+        인터넷으로 나가는 방화벽은 <b>인터넷 경계</b>로 표시하세요. 백본처럼 방화벽 사이에서 라우팅하는 장비는 종류를 <b>L3 스위치</b>로 넣으면 경로에는 포함되고 정책 검사에서는 빠집니다(SNMP로 대역 가져오기 가능). 대역 칸에는 <code>172.16.0.0/16</code>, <code>10.1.1.5</code>, <code>10.1.1.1~10.1.1.50</code>, <code>ksm.co.kr</code>(도메인)을 쉼표로 여러 개 넣을 수 있고,
         <b>이름</b>은 요청서의 '사용자대역(VPN 포함)' 같은 글자를 찾는 별칭으로도 쓰입니다.
       </div>
     </div>
 
     <div class="sp-grid" style="grid-template-columns:1fr 1fr">
       <div class="sp-box">
-        <div class="sp-box-title" style="display:flex;justify-content:space-between;align-items:center">🧱 방화벽 <button class="btn btn-primary btn-sm fwc-w" onclick="openFwDevForm()">+ 방화벽 추가</button></div>
+        <div class="sp-box-title" style="display:flex;justify-content:space-between;align-items:center">🧱 방화벽 · 장비 <button class="btn btn-primary btn-sm fwc-w" onclick="openFwDevForm()">+ 장비 추가</button></div>
         <div id="fwDevTree"></div>
         <div id="fwDevForm" class="fwc-form" style="display:none">
           <input type="hidden" id="fd-id" />
           <div class="fwc-grid">
             <label>이름<input id="fd-name" placeholder="예) 메인 방화벽" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
-            <label>종류<select id="fd-kind" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"><option>메인</option><option>서버팜</option><option>Azure</option><option>지사 VPN</option><option>기타</option></select></label>
+            <label>종류<select id="fd-kind" onchange="fwApiFieldsToggle()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"><option>메인</option><option>서버팜</option><option>Azure</option><option>지사 VPN</option><option>기타</option><option disabled>──────</option><option>L3 스위치</option><option>라우터</option></select></label>
             <label>제조사/모델<input id="fd-vendor" placeholder="예) Bluemax NGF" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
             <label>관리 IP<input id="fd-mgmt_ip" placeholder="예) 172.16.0.1" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
-            <label>상위 방화벽<select id="fd-parent_id" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"></select></label>
+            <label>상위 장비<select id="fd-parent_id" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"></select></label>
             <label style="flex-direction:row;align-items:center;gap:6px;margin-top:18px"><input type="checkbox" id="fd-is_edge" style="width:16px;height:16px;accent-color:#c0392b" />인터넷 경계 방화벽</label>
-            <label>API 연동<select id="fd-api_type" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" onchange="fwApiFieldsToggle()"><option value="">없음</option><option>Bluemax OpenAPI</option><option>Azure Firewall</option><option>기타</option></select></label>
-            <label>API 주소<input id="fd-api_url" placeholder="https://172.16.0.1:443 (비우면 관리 IP)" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+            <label>연동<select id="fd-api_type" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" onchange="fwApiFieldsToggle()"><option value="">없음</option><option>Bluemax OpenAPI</option><option>SNMP</option><option>Azure Firewall</option><option>기타</option></select></label>
+            <label id="fd-api_url-wrap">API 주소<input id="fd-api_url" placeholder="https://172.16.0.1:443 (비우면 관리 IP)" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+            <div id="fd-snmp-box" style="grid-column:1/-1;display:none;padding:10px;border:1px dashed #cbd5e1;border-radius:8px;background:#fff">
+              <div style="font-size:11.5px;color:#64748b;margin-bottom:8px;line-height:1.6">📡 백본 등 L3 장비의 <b>인터페이스 대역·라우팅 테이블</b>을 SNMP(읽기 전용)로 가져옵니다. '네트워크 장비' 탭에 등록된 장비를 고르면 그 IP/community를 그대로 씁니다. (관리자만 변경 · 암호화 저장)</div>
+              <div class="fwc-grid">
+                <label>SNMP 정보<select id="fd-snmp-src" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" onchange="fwSnmpToggle()"><option value="">직접 입력</option></select></label>
+                <label>VRF (Cisco, 쉼표 구분 · 선택)<input id="fd-snmp-vrfs" placeholder="예) SERVER, OFFICE" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+                <label class="snmp-direct">SNMP 주소<input id="fd-snmp-host" placeholder="비우면 관리 IP" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+                <label class="snmp-direct">포트<input id="fd-snmp-port" placeholder="161" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+                <label class="snmp-direct">버전<select id="fd-snmp-version" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" onchange="fwSnmpToggle()"><option value="2c">v2c</option><option value="3">v3</option></select></label>
+                <label class="snmp-v2">Community<input id="fd-snmp-community" type="password" autocomplete="new-password" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+                <label class="snmp-v3">사용자<input id="fd-snmp-user" autocomplete="off" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+                <label class="snmp-v3">보안 수준<select id="fd-snmp-level" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"><option value="authPriv">authPriv</option><option value="authNoPriv">authNoPriv</option><option value="noAuthNoPriv">noAuthNoPriv</option></select></label>
+                <label class="snmp-v3">인증 방식<select id="fd-snmp-auth_proto" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"><option value="sha">SHA</option><option value="sha256">SHA-256</option><option value="sha512">SHA-512</option><option value="md5">MD5</option></select></label>
+                <label class="snmp-v3">인증 키<input id="fd-snmp-auth_key" type="password" autocomplete="new-password" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+                <label class="snmp-v3">암호화 방식<select id="fd-snmp-priv_proto" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box"><option value="aes">AES-128</option><option value="aes256b">AES-256 (Blumenthal)</option><option value="aes256r">AES-256 (Reeder/Cisco)</option><option value="des">DES</option></select></label>
+                <label class="snmp-v3">암호화 키<input id="fd-snmp-priv_key" type="password" autocomplete="new-password" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box" /></label>
+              </div>
+            </div>
             <div id="fd-api-box" style="grid-column:1/-1;display:none;padding:10px;border:1px dashed #cbd5e1;border-radius:8px;background:#fff">
               <div style="font-size:11.5px;color:#64748b;margin-bottom:8px;line-height:1.6">🔒 Bluemax GUI → 관리자 편집 → <b>외부 클라이언트 연동</b>에서 발급한 값을 넣으세요. <b>읽기 전용 계정</b>을 권장하며, 이 앱은 조회 API만 호출합니다. (관리자만 변경 가능 · 암호화 저장)</div>
               <div class="fwc-grid">
@@ -4325,7 +4375,7 @@
 <div class="modal-overlay" id="fwDiscModal">
   <div class="modal" style="max-width:1000px;width:95vw">
     <div class="modal-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-      <div><div class="modal-title" id="fwDiscTitle">📥 방화벽에서 대역 가져오기</div><div style="font-size:12px;color:#6b7280;margin-top:2px">인터페이스·라우팅·주소 객체를 읽어 왔습니다. 이 방화벽 아래 대역으로 등록할 항목을 고르세요.</div></div>
+      <div><div class="modal-title" id="fwDiscTitle">📥 방화벽에서 대역 가져오기</div><div style="font-size:12px;color:#6b7280;margin-top:2px">인터페이스·라우팅(·주소 객체)을 읽어 왔습니다. 등록할 항목을 고르세요. 이미 다른 장비에 있는 대역은 '등록 위치'로 옮겨집니다.</div></div>
       <button class="modal-close" onclick="closeModal('fwDiscModal')">✕</button>
     </div>
     <div class="modal-body" style="max-height:68vh;overflow:auto">
@@ -4336,6 +4386,7 @@
         <input id="fwDiscSearch" placeholder="검색" oninput="renderFwDisc()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12.5px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;margin-left:auto;width:200px" />
       </div>
       <div id="fwDiscErr"></div>
+      <div id="fwDiscHop"></div>
       <table class="sp-table" id="fwDiscTable"></table>
     </div>
     <div class="modal-footer" style="display:flex;justify-content:space-between;align-items:center">
@@ -4371,6 +4422,134 @@
   </div>
 </div>
 
+<!-- ─── Azure 방화벽 정책 페이지 ─── -->
+<div id="azurePage" style="display:none">
+  <header class="header">
+    <div class="header-left">
+      <div class="logo">KSM</div>
+      <span class="header-title">네트워크 공사 이력 관리 시스템</span>
+      <nav class="header-nav">
+        <button class="nav-tab" onclick="switchTab('main')" id="tab-main-azure">🏗️ 공사 이력</button>
+        <button class="nav-tab" onclick="switchTab('cable')" id="tab-cable-azure">🗺️ 선번 관리</button>
+        <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-azure">🖥️ IP 대장</button>
+        <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-azure">🔌 네트워크 장비</button>
+        <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-azure">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-azure">🧱 방화벽 구성</button>
+        <button class="nav-tab active" onclick="switchTab('azure')" id="tab-azure-azure">☁️ Azure 정책</button>
+        <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-azure">🚨 장애 이력</button>
+        <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-azure">📋 공사 요청</button>
+        <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-azure">📬 공사 요청함</button>
+        <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-azure">📥 GW 접수 <span class="gwinbox-count"></span></button>
+        <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-azure">💰 지출 현황</button>
+        <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-azure">⚙️ 설정</button>
+      </nav>
+    </div>
+    <div class="header-actions">
+      <div class="header-user">
+        <span class="header-user-name" id="headerUserName"></span>
+        <span class="header-user-role" id="headerUserRole"></span>
+        <button class="logout-btn" onclick="doLogout()">로그아웃</button>
+      </div>
+    </div>
+  </header>
+  <div class="container">
+    <div class="sp-box" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <b style="font-size:14px">☁️ Azure 방화벽 정책</b>
+      <select id="azPolicy" onchange="azSelectPolicy()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%;width:auto;min-width:320px;max-width:560px"><option value="">정책 불러오는 중…</option></select>
+      <button class="btn btn-outline btn-sm" onclick="azLoadPolicies(true)" title="정책·규칙 컬렉션·IP 그룹 목록 새로고침">🔄 새로고침</button>
+      <span id="azPolicyInfo" style="font-size:12px;color:#6b7280"></span>
+      <button class="btn btn-outline btn-sm az-admin" style="margin-left:auto" onclick="azToggleSettings()">🔑 Azure 연결</button>
+    </div>
+
+    <div class="sp-box az-admin" id="azSettings" style="display:none">
+      <div class="sp-box-title">🔑 Azure 연결 (서비스 주체)</div>
+      <div style="font-size:12px;color:#64748b;line-height:1.7;margin-bottom:10px">
+        Microsoft Entra ID → <b>앱 등록</b>으로 만든 앱의 테넌트 ID · 클라이언트 ID · 클라이언트 암호를 넣으세요. 이 앱에 방화벽 정책(또는 리소스 그룹)에 대한 <b>Network Contributor</b> 권한(또는 firewallPolicies/ruleCollectionGroups 쓰기 + ipGroups 읽기·조인 권한)이 있어야 합니다.
+        서버(172.16.2.157)에서 <code>login.microsoftonline.com</code>, <code>management.azure.com</code>으로 HTTPS 접속이 되어야 합니다.
+      </div>
+      <div class="fwc-grid" style="grid-template-columns:1fr 1fr 1fr">
+        <label>테넌트 ID<input id="az-tenant" autocomplete="off" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+        <label>클라이언트(앱) ID<input id="az-client" autocomplete="off" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+        <label>클라이언트 암호<input id="az-secret" type="password" autocomplete="new-password" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+      </div>
+      <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px;align-items:center">
+        <span id="azSettingsInfo" style="font-size:11.5px;color:#9ca3af;margin-right:auto"></span>
+        <button class="btn btn-outline btn-sm" onclick="azTest()">🔌 연결 테스트</button>
+        <button class="btn btn-primary btn-sm" onclick="azSaveSettings()">저장</button>
+      </div>
+    </div>
+
+    <div class="az-layout">
+      <!-- 규칙 추가 (Azure 포털 '네트워크 규칙 추가'와 같은 순서) -->
+      <div class="sp-box az-blade">
+        <div class="az-blade-title" id="azFormTitle">규칙 추가</div>
+        <div class="az-help">대기열에 넣어 두었다가 한꺼번에 적용합니다.</div>
+        <label class="az-f"><span>규칙 컬렉션 그룹 <i>*</i></span>
+          <select id="azRcg" onchange="azRcgChanged()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%"><option value="">선택하지 않음</option></select></label>
+        <div class="az-tree">
+          <label class="az-f"><span>규칙 컬렉션 <i>*</i></span>
+            <select id="azCol" onchange="azColChanged()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%"><option value="">선택하지 않음</option></select></label>
+        </div>
+        <div class="az-f" id="azTypeRow">규칙 종류
+          <div class="az-seg"><label><input type="radio" name="azType" value="network" checked onchange="azTypeChanged()" /> 네트워크</label><label><input type="radio" name="azType" value="application" onchange="azTypeChanged()" /> 애플리케이션</label></div>
+          <div id="azTypeNote" style="font-size:11px;color:#9ca3af;margin-top:3px"></div>
+        </div>
+        <label class="az-f"><span>이름 <i>*</i></span><input id="azName" placeholder="예) GWWEB_TO_SAP_443" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+        <label class="az-f">설명<input id="azDesc" placeholder="(선택) 요청 품의 번호 등" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+        <label class="az-f">원본 형식
+          <select id="azSrcType" onchange="azSrcTypeChanged()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%"><option value="ip">IP 주소</option><option value="ipgroup">IP 그룹</option></select></label>
+        <label class="az-f" id="azSrcIpRow"><span>원본 IP 주소 <i>*</i></span><input id="azSrc" placeholder="10.0.0.0/24, 10.1.1.5, 10.2.2.1-10.2.2.9, *" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+        <div class="az-f" id="azSrcGrpRow" style="display:none"><span>원본 IP 그룹 <i>*</i></span><div class="az-multi" id="azSrcGrp"></div></div>
+        <!-- 네트워크 규칙 -->
+        <div id="azNetFields">
+          <label class="az-f">대상 유형
+            <select id="azDstType" onchange="azDstTypeChanged()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%"><option value="ip">IP 주소</option><option value="ipgroup">IP 그룹</option><option value="fqdn">FQDN</option><option value="servicetag">서비스 태그</option></select></label>
+          <label class="az-f" id="azDstRow"><span><span id="azDstLabel">대상 IP 주소</span> <i>*</i></span><input id="azDst" list="azTagList" placeholder="172.16.2.0/24, 172.16.1.4" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+          <div class="az-f" id="azDstGrpRow" style="display:none"><span>대상 IP 그룹 <i>*</i></span><div class="az-multi" id="azDstGrp"></div></div>
+          <datalist id="azTagList"></datalist>
+          <div class="az-f"><span>프로토콜 <i>*</i></span>
+            <div class="az-seg" id="azProto"><label><input type="checkbox" value="TCP" checked /> TCP</label><label><input type="checkbox" value="UDP" /> UDP</label><label><input type="checkbox" value="ICMP" /> ICMP</label><label><input type="checkbox" value="Any" /> Any</label></div></div>
+          <label class="az-f"><span>포트 <i>*</i></span><input id="azPorts" placeholder="80,8000-9000 (전체는 *)" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+        </div>
+        <!-- 애플리케이션 규칙 -->
+        <div id="azAppFields" style="display:none">
+          <label class="az-f"><span>프로토콜 <i>*</i></span><input id="azAppProto" value="Https:443" placeholder="Http:80,Https:443" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+          <label class="az-f">대상 유형
+            <select id="azAppDstType" onchange="azAppDstTypeChanged()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%"><option value="fqdn">FQDN</option><option value="url">URL</option><option value="fqdntag">FQDN 태그</option><option value="webcategory">웹 범주</option></select></label>
+          <label class="az-f"><span><span id="azAppDstLabel">대상 FQDN</span> <i>*</i></span><input id="azAppDst" placeholder="*.microsoft.com, www.ksm.co.kr" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+          <label class="az-f" id="azTlsRow" style="display:none;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="azTls" /> TLS 검사 (URL 규칙 · Premium 필요)</label>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:14px">
+          <button class="btn btn-primary" id="azSubmit" onclick="azSubmit()" style="flex:1">＋ 대기열에 추가</button>
+          <button class="btn btn-outline" onclick="azResetForm(true)" title="입력값을 모두 비움 (추가 후에는 원본/대상 형식은 유지)">초기화</button>
+        </div>
+      </div>
+
+      <!-- 대기열 -->
+      <div class="sp-box" style="min-width:0">
+        <div class="sp-box-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span>📋 적용 대기열</span>
+          <span class="az-seg" style="margin-left:6px"><label><input type="radio" name="azQf" value="open" checked onchange="azLoadQueue()" /> 진행 중·대기</label><label><input type="radio" name="azQf" value="done" onchange="azLoadQueue()" /> 완료 기록</label></span>
+          <span id="azQCount" style="font-size:12px;font-weight:400;color:#9ca3af"></span>
+        </div>
+        <div id="azJob"></div>
+        <div style="overflow:auto"><table class="sp-table az-q" id="azQTable"></table></div>
+        <div class="az-apply" id="azApplyBar">
+          <span id="azSelInfo" style="font-size:12px;color:#6b7280"></span>
+          <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto">
+            <select id="azMode" onchange="azSelInfo()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%;width:auto">
+              <option value="batch">묶어서 적용 — 규칙 컬렉션 그룹마다 1번 저장 (빠름)</option>
+              <option value="single">하나씩 적용 — 규칙마다 차례대로 저장</option>
+            </select>
+            <button class="btn btn-outline btn-sm" onclick="azDeleteSelected()">🗑 선택 삭제</button>
+            <button class="btn btn-primary az-admin" onclick="azApply()">▶ 선택 항목 Azure에 적용</button>
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ─── 방화벽 정책요청 페이지 ─── -->
 <div id="firewallPage" style="display:none">
   <header class="header">
@@ -4384,6 +4563,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-fw">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-fw">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-fw">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-fw">☁️ Azure 정책</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-fw">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-fw">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-fw">📬 공사 요청함</button>
@@ -4547,6 +4727,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-s">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-s">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-s">🧱 방화벽 구성</button>
+        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-s">☁️ Azure 정책</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-s">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-s">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-s">📬 공사 요청함</button>
@@ -6073,7 +6254,7 @@ const FWA = (() => {
     const byName = (networks || []).filter(n => n.name).sort((a, b) => b.name.length - a.name.length);
     const ancestors = id => { const out = []; const seen = new Set(); let cur = dev[id]; while (cur && !seen.has(cur.id)) { out.push(cur.id); seen.add(cur.id); cur = dev[cur.parent_id]; } return out; };
     const edgeOf = id => { const anc = ancestors(id); const e = anc.find(x => dev[x] && dev[x].is_edge); return e != null ? e : anc[anc.length - 1]; };
-    const defaultEdge = () => { const e = (devices || []).find(d => d.is_edge); return e ? e.id : null; };
+    const defaultEdge = () => { const e = (devices || []).find(d => d.is_edge && !FWA.SWITCH_KINDS.includes(d.kind)); return e ? e.id : null; };
 
     // 주소 하나 → 어느 방화벽 아래인지
     function locate(a) {
@@ -6101,7 +6282,15 @@ const FWA = (() => {
     function pathToEdge(a) { const anc = ancestors(a), e = edgeOf(a); return anc.slice(0, anc.indexOf(e) + 1); }
 
     // 출발지·목적지 위치 → 거치는 방화벽 순서 (출발 쪽부터)
+    const isFw = id => !FWA.SWITCH_KINDS.includes((dev[id] || {}).kind);
     function resolve(ls, ld, s, d) {
+      const r = resolveRaw(ls, ld, s, d);
+      if (!r.fws) return r;
+      const fws = r.fws.filter(isFw);
+      if (!fws.length) return { noNeed: '방화벽을 거치지 않는 경로 (' + r.fws.map(x => (dev[x] || {}).name || x).join(' → ') + '에서 라우팅)', path: r.fws };
+      return { ...r, fws, path: r.fws };
+    }
+    function resolveRaw(ls, ld, s, d) {
       if (ls.kind === 'unknown' || ls.kind === 'unregistered' || ld.kind === 'unknown' || ld.kind === 'unregistered')
         return { issue: [ls.kind === 'unknown' ? `출발지 '${s.text}' 해석 불가` : ls.kind === 'unregistered' ? `출발지 ${s.text} 미등록 대역` : '',
           ld.kind === 'unknown' ? `목적지 '${d.text}' 해석 불가` : ld.kind === 'unregistered' ? `목적지 ${d.text} 미등록 대역` : ''].filter(Boolean).join(' · ') };
@@ -6157,7 +6346,7 @@ const FWA = (() => {
     }
     return { locate, path, pathToEdge, analyze, resolve, ancestors, dev };
   }
-  return { build, parseAddr, splitAddrs, parsePorts, rulesFromMemo, ip2n, n2ip };
+  return { build, parseAddr, splitAddrs, parsePorts, rulesFromMemo, ip2n, n2ip, SWITCH_KINDS: ['L3 스위치', '라우터'] };
 })();
 
 // ── 방화벽 구성 화면 ──────────────────────────────────────────
@@ -6193,18 +6382,37 @@ function renderFwDevTree() {
     return `<div class="fwc-node" style="margin-left:${depth * 22}px">
       ${depth ? '<span style="color:#d1d5db">└</span>' : ''}<span class="${fwKindCls(d.kind)}">${gwEsc(d.kind || '기타')}</span>
       <b>${gwEsc(d.name)}</b>${d.is_edge ? ' <span class="fwa-chip warn">🌐 인터넷 경계</span>' : ''}
-      <span class="meta">${gwEsc([d.vendor, d.mgmt_ip].filter(Boolean).join(' · '))} · 대역 ${netCnt(d.id)}개${d.api_type ? ' · API: ' + gwEsc(d.api_type) + (fwApiReady(d) ? ' ✓' : ' (계정 미등록)') : ''}</span>
-      ${canWrite ? `<span style="margin-left:auto;white-space:nowrap">${fwApiReady(d) ? `<button class="btn btn-outline btn-sm" onclick="testFwApi(${d.id})" title="API 로그인 확인">🔌 연결 테스트</button> <button class="btn btn-outline btn-sm" onclick="openFwDiscover(${d.id})">📥 대역 가져오기</button> ` : ''}<button class="btn btn-outline btn-sm" onclick="openFwDevForm(${d.id})">수정</button> <button class="btn btn-outline btn-sm" onclick="deleteFwDev(${d.id})">삭제</button></span>` : ''}
+      <span class="meta">${gwEsc([d.vendor, d.mgmt_ip].filter(Boolean).join(' · '))} · 대역 ${netCnt(d.id)}개${d.api_type ? ' · ' + gwEsc(d.api_type) + (devApiReady(d) ? ' ✓' : ' (계정 미등록)') : ''}${isSwitchKind(d.kind) ? ' · 정책 검사 안 함(라우팅 지점)' : ''}</span>
+      ${canWrite ? `<span style="margin-left:auto;white-space:nowrap">${devApiReady(d) ? `<button class="btn btn-outline btn-sm" onclick="testFwApi(${d.id})" title="${d.api_type === 'SNMP' ? 'SNMP 응답 확인' : 'API 로그인 확인'}">🔌 연결 테스트</button> <button class="btn btn-outline btn-sm" onclick="openFwDiscover(${d.id})">📥 대역 가져오기</button> ` : ''}<button class="btn btn-outline btn-sm" onclick="openFwDevForm(${d.id})">수정</button> <button class="btn btn-outline btn-sm" onclick="deleteFwDev(${d.id})">삭제</button></span>` : ''}
     </div>` + children.map(c => node(c, depth + 1, seen)).join('');
   };
   const seen = new Set();
   box.innerHTML = roots.map(r => node(r, 0, seen)).join('') + devs.filter(d => !seen.has(d.id)).map(d => node(d, 0, seen)).join('');
 }
+const isSwitchKind = k => FWA.SWITCH_KINDS.includes(k);
 function fwApiFieldsToggle() {
-  const isBm = document.getElementById('fd-api_type').value === 'Bluemax OpenAPI';
-  document.getElementById('fd-api-box').style.display = isBm ? '' : 'none';
+  const type = document.getElementById('fd-api_type').value, sw = isSwitchKind(document.getElementById('fd-kind').value);
+  document.getElementById('fd-api-box').style.display = type === 'Bluemax OpenAPI' ? '' : 'none';
+  document.getElementById('fd-snmp-box').style.display = type === 'SNMP' ? '' : 'none';
+  document.getElementById('fd-api_url-wrap').style.visibility = type === 'Bluemax OpenAPI' || type === 'Azure Firewall' || type === '기타' ? 'visible' : 'hidden';
+  const edge = document.getElementById('fd-is_edge'); edge.disabled = sw; if (sw) edge.checked = false;
   const admin = currentUser?.role === 'admin';
-  ['fd-api_client_id', 'fd-api_secret', 'fd-api_insecure'].forEach(i => document.getElementById(i).disabled = !admin);
+  document.querySelectorAll('#fd-api-box input, #fd-snmp-box input, #fd-snmp-box select').forEach(el => el.disabled = !admin);
+  fwSnmpToggle();
+}
+function fwSnmpToggle() {
+  const direct = !document.getElementById('fd-snmp-src').value, v3 = document.getElementById('fd-snmp-version').value === '3';
+  document.querySelectorAll('#fd-snmp-box .snmp-direct').forEach(el => el.style.display = direct ? '' : 'none');
+  document.querySelectorAll('#fd-snmp-box .snmp-v2').forEach(el => el.style.display = direct && !v3 ? '' : 'none');
+  document.querySelectorAll('#fd-snmp-box .snmp-v3').forEach(el => el.style.display = direct && v3 ? '' : 'none');
+}
+let netDevCache = null;
+async function fillSnmpSrc(sel) {
+  if (!netDevCache) { try { netDevCache = await api('GET', '/api/net-devices'); } catch (e) { netDevCache = []; } }
+  const el = document.getElementById('fd-snmp-src');
+  el.innerHTML = '<option value="">직접 입력</option>' + netDevCache.filter(n => n.ip).map(n => `<option value="${n.id}">네트워크 장비: ${gwEsc(n.name)} (${gwEsc(n.ip)})</option>`).join('');
+  el.value = sel || '';
+  fwSnmpToggle();
 }
 function openFwDevForm(id) {
   const d = fwCfg.devices.find(x => x.id === id) || {};
@@ -6212,6 +6420,17 @@ function openFwDevForm(id) {
   document.getElementById('fd-api_secret').value = '';
   document.getElementById('fd-api_secret').placeholder = d.api_has_secret ? '등록됨 (바꿀 때만 입력)' : '';
   document.getElementById('fd-api_insecure').checked = d.id ? d.api_insecure !== 0 : true;
+  const so = d.api_opts || {};
+  document.getElementById('fd-snmp-host').value = so.host || '';
+  document.getElementById('fd-snmp-port').value = so.port && so.port !== 161 ? so.port : '';
+  document.getElementById('fd-snmp-version').value = so.version || '2c';
+  document.getElementById('fd-snmp-vrfs').value = so.vrfs || '';
+  document.getElementById('fd-snmp-user').value = so.version === '3' ? (d.api_client_id || '') : '';
+  document.getElementById('fd-snmp-level').value = so.level || 'authPriv';
+  document.getElementById('fd-snmp-auth_proto').value = so.auth_proto || 'sha';
+  document.getElementById('fd-snmp-priv_proto').value = so.priv_proto || 'aes';
+  ['community', 'auth_key', 'priv_key'].forEach(k => { const el = document.getElementById('fd-snmp-' + k); el.value = ''; el.placeholder = d.api_type === 'SNMP' && d.api_has_secret ? '등록됨 (바꿀 때만 입력)' : ''; });
+  fillSnmpSrc(so.net_device_id || '');
   setTimeout(fwApiFieldsToggle);
   const form = document.getElementById('fwDevForm');
   form.style.display = '';
@@ -6230,6 +6449,12 @@ async function saveFwDev() {
   const body = { sort: 0 };
   ['name', 'kind', 'vendor', 'mgmt_ip', 'parent_id', 'api_type', 'api_url', 'memo'].forEach(k => body[k] = document.getElementById('fd-' + k).value);
   body.is_edge = document.getElementById('fd-is_edge').checked;
+  if (currentUser?.role === 'admin' && body.api_type === 'SNMP') {
+    const g = k => document.getElementById('fd-snmp-' + k).value.trim();
+    body.snmp = { net_device_id: document.getElementById('fd-snmp-src').value, host: g('host'), port: g('port'), version: g('version'), vrfs: g('vrfs'),
+      community: g('community'), user: g('user'), level: g('level'), auth_proto: g('auth_proto'), auth_key: g('auth_key'), priv_proto: g('priv_proto'), priv_key: g('priv_key') };
+  }
+  if (isSwitchKind(body.kind)) body.is_edge = false;
   if (currentUser?.role === 'admin' && body.api_type === 'Bluemax OpenAPI') {
     body.api_client_id = document.getElementById('fd-api_client_id').value.trim();
     body.api_secret = document.getElementById('fd-api_secret').value;
@@ -6312,17 +6537,24 @@ async function deleteFwNet(id) {
 
 
 // ── 방화벽 API (Bluemax, 읽기 전용) ─────────────────────────
-const fwApiReady = d => d && d.api_type === 'Bluemax OpenAPI' && d.api_client_id && d.api_has_secret;
+const fwApiReady = d => d && d.api_type === 'Bluemax OpenAPI' && d.api_client_id && d.api_has_secret && !FWA.SWITCH_KINDS.includes(d.kind);
+const devApiReady = d => d && ((d.api_type === 'Bluemax OpenAPI' && d.api_client_id && d.api_has_secret) || (d.api_type === 'SNMP' && d.api_has_secret));
 async function testFwApi(id) {
   showToast('연결 확인 중…');
-  try { const r = await api('POST', `/api/fw-devices/${id}/api-test`); alert(`✅ ${fwName(id)} API 연결 성공\n장비 시간: ${r.current_time}`); }
-  catch (e) { alert(`❌ ${fwName(id)} API 연결 실패\n${e.message}\n\n확인할 것: API 주소/포트, 관리자 IP 설정에 이 서버 IP 허용, Client ID/Secret, 외부 클라이언트 연동 사용`); }
+  const isSnmp = (fwCfg.devices.find(x => x.id === id) || {}).api_type === 'SNMP';
+  try {
+    const r = await api('POST', `/api/fw-devices/${id}/api-test`);
+    alert(isSnmp ? `✅ ${fwName(id)} SNMP 응답 확인\n${r.host} · ${r.sys_name}\n${r.sys_descr}` : `✅ ${fwName(id)} API 연결 성공\n장비 시간: ${r.current_time}`);
+  } catch (e) {
+    alert(isSnmp ? `❌ ${fwName(id)} SNMP 응답 없음\n${e.message}\n\n확인할 것: SNMP 주소/포트(UDP 161), community 또는 v3 계정, 장비의 SNMP 허용 IP(ACL)에 이 서버(172.16.2.157) 포함`
+      : `❌ ${fwName(id)} API 연결 실패\n${e.message}\n\n확인할 것: API 주소/포트, 관리자 IP 설정에 이 서버 IP 허용, Client ID/Secret, 외부 클라이언트 연동 사용`);
+  }
 }
-let fwDisc = { id: null, data: null, tab: 'interfaces', sel: new Set(), names: {} };
+let fwDisc = { id: null, data: null, tab: 'interfaces', sel: new Set(), names: {}, hop: {} };
 async function openFwDiscover(id) {
-  fwDisc = { id, data: null, tab: 'interfaces', sel: new Set(), names: {} };
+  fwDisc = { id, data: null, tab: 'interfaces', sel: new Set(), names: {}, hop: {} };
   document.getElementById('fwDiscTitle').textContent = `📥 ${fwName(id)} 에서 대역 가져오기`;
-  document.getElementById('fwDiscTable').innerHTML = '<tbody><tr><td style="padding:30px;text-align:center;color:#9ca3af">방화벽에서 읽어 오는 중…</td></tr></tbody>';
+  document.getElementById('fwDiscTable').innerHTML = '<tbody><tr><td style="padding:30px;text-align:center;color:#9ca3af">장비에서 읽어 오는 중… (SNMP는 라우팅이 많으면 수십 초 걸릴 수 있습니다)</td></tr></tbody>';
   document.getElementById('fwDiscErr').innerHTML = '';
   openModal('fwDiscModal');
   try { fwDisc.data = await api('GET', `/api/fw-devices/${id}/discover`); }
@@ -6332,13 +6564,26 @@ async function openFwDiscover(id) {
   // 기본 선택: 인터페이스 대역(관리·HA 제외) + 정적 라우팅
   const mine = new Set(fwCfg.networks.flatMap(n => String(n.cidr).split(/\s*,\s*/)));
   d.interfaces.forEach((x, i) => { if (!mine.has(x.cidr) && !['HA', '없음', '외부'].includes(x.zone)) fwDisc.sel.add('interfaces:' + i); });
-  d.routes.forEach((x, i) => { if (!mine.has(x.cidr) && x.proto !== 'direct') fwDisc.sel.add('routes:' + i); });
+  // 기본 선택: 다음 홉이 있는 경로 (직접 연결 경로는 인터페이스 탭과 같으므로 제외)
+  d.routes.forEach((x, i) => { if (!mine.has(x.cidr) && x.gw && x.proto !== 'direct') fwDisc.sel.add('routes:' + i); });
+  // 다음 홉 → 등록할 장비 (관리 IP가 같으면 그 장비, 아니면 이 장비)
+  for (const r of d.routes) if (r.gw && !(r.gw in fwDisc.hop)) { const m = fwCfg.devices.find(x => x.id !== id && String(x.mgmt_ip || '').trim() === r.gw); fwDisc.hop[r.gw] = m ? m.id : id; }
   setFwDiscTab(d.interfaces.length ? 'interfaces' : 'routes');
 }
 function setFwDiscTab(k) {
   fwDisc.tab = k;
   document.querySelectorAll('.fwdisc-tab').forEach(b => { const on = b.dataset.k === k; b.classList.toggle('btn-primary', on); b.classList.toggle('btn-outline', !on); b.textContent = { interfaces: '인터페이스', routes: '라우팅', objects: '주소 객체' }[b.dataset.k] + ` (${(fwDisc.data?.[b.dataset.k] || []).length})`; });
   renderFwDisc();
+}
+function fwDiscTarget(k, x) { return k === 'routes' && x.gw && fwDisc.hop[x.gw] != null ? fwDisc.hop[x.gw] : fwDisc.id; }
+function fwDiscHopTable() {
+  const g = {}; (fwDisc.data.routes || []).forEach(r => { if (r.gw) g[r.gw] = (g[r.gw] || 0) + 1; });
+  const hops = Object.entries(g).sort((a, b) => b[1] - a[1]);
+  if (!hops.length) return '';
+  const opt = sel => fwCfg.devices.map(d => `<option value="${d.id}" ${d.id == sel ? 'selected' : ''}>${gwEsc(d.name)}${d.id === fwDisc.id ? ' (이 장비)' : ''}</option>`).join('');
+  return `<div style="border:1px solid #e0f2fe;background:#f0f9ff;border-radius:10px;padding:10px 12px;margin-bottom:10px">
+    <div style="font-size:12px;color:#0369a1;font-weight:700;margin-bottom:6px">다음 홉별 등록 위치 <span style="font-weight:400;color:#64748b">· 다음 홉이 방화벽이면 그 방화벽을 고르세요 (그 경로의 대역이 그 방화벽 뒤로 등록됩니다)</span></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px 14px">${hops.map(([gw, n]) => `<label style="display:flex;align-items:center;gap:6px;font-size:12px"><code>${gwEsc(gw)}</code><span style="color:#9ca3af">${n}개</span><select onchange="fwDisc.hop['${gwEsc(gw)}']=+this.value;renderFwDisc()" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px">${opt(fwDisc.hop[gw])}</select></label>`).join('')}</div></div>`;
 }
 function fwDiscDefaultName(k, x) {
   if (k === 'interfaces') return x.desc || `${x.ifc} (${x.zone})`;
@@ -6349,19 +6594,22 @@ function renderFwDisc() {
   const d = fwDisc.data; if (!d) return;
   const k = fwDisc.tab, q = (document.getElementById('fwDiscSearch').value || '').trim().toLowerCase();
   const mine = new Map(); fwCfg.networks.forEach(n => String(n.cidr).split(/\s*,\s*/).forEach(c => mine.set(c, n)));
-  const cols = { interfaces: ['인터페이스', 'Zone', 'IP', '설명'], routes: ['방식', '게이트웨이', '인터페이스', ''], objects: ['종류', 'Zone', '정책 사용', '설명'] }[k];
-  const cells = { interfaces: x => [x.ifc, x.zone, x.ip, x.desc], routes: x => [x.proto, x.gw, x.ifc, ''], objects: x => [x.kind === 'network' ? '네트워크' : '호스트', x.zone, x.used ? '사용' : '-', x.desc] }[k];
+  const snmpSrc = d.source === 'snmp';
+  const cols = { interfaces: ['인터페이스', snmpSrc ? 'VRF' : 'Zone', 'IP', '설명'], routes: ['방식', '다음 홉', '인터페이스', snmpSrc ? 'VRF' : ''], objects: ['종류', 'Zone', '정책 사용', '설명'] }[k];
+  const cells = { interfaces: x => [x.ifc, x.zone, x.ip, x.desc], routes: x => [x.proto, x.gw, x.ifc, x.vrf || ''], objects: x => [x.kind === 'network' ? '네트워크' : '호스트', x.zone, x.used ? '사용' : '-', x.desc] }[k];
   const rows = (d[k] || []).map((x, i) => ({ x, i })).filter(({ x }) => !q || JSON.stringify(x).toLowerCase().includes(q));
   const allOn = rows.length > 0 && rows.every(({ i }) => fwDisc.sel.has(k + ':' + i));
-  document.getElementById('fwDiscTable').innerHTML = `<thead><tr><th style="width:30px"><input type="checkbox" ${allOn ? 'checked' : ''} title="이 탭 전체 선택/해제" onchange="fwDiscAll(this.checked)" /></th><th style="text-align:left">대역</th><th style="text-align:left">등록할 이름</th>${cols.map(c => `<th style="text-align:left">${c}</th>`).join('')}<th style="text-align:left">현재 등록</th></tr></thead><tbody>` +
+  document.getElementById('fwDiscHop').innerHTML = k === 'routes' ? fwDiscHopTable() : '';
+  document.getElementById('fwDiscTable').innerHTML = `<thead><tr><th style="width:30px"><input type="checkbox" ${allOn ? 'checked' : ''} title="이 탭 전체 선택/해제" onchange="fwDiscAll(this.checked)" /></th><th style="text-align:left">대역</th><th style="text-align:left">등록할 이름</th>${cols.map(c => `<th style="text-align:left">${c}</th>`).join('')}<th style="text-align:left">등록 위치</th><th style="text-align:left">현재 등록</th></tr></thead><tbody>` +
     (rows.length ? rows.map(({ x, i }) => {
       const key = k + ':' + i, ex = mine.get(x.cidr);
       return `<tr><td><input type="checkbox" ${fwDisc.sel.has(key) ? 'checked' : ''} onchange="fwDiscToggle('${key}', this.checked)" /></td>
         <td class="l" style="font-family:'JetBrains Mono',monospace;font-size:12px">${gwEsc(x.cidr)}</td>
         <td class="l"><input value="${gwEsc(fwDisc.names[key] ?? fwDiscDefaultName(k, x))}" oninput="fwDisc.names['${key}']=this.value" style="padding:4px 6px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;width:170px" /></td>
         ${cells(x).map((v, ci) => `<td class="l" style="font-size:12px;color:#4b5563;${ci < 3 ? 'white-space:nowrap' : ''}">${gwEsc(v ?? '')}</td>`).join('')}
-        <td class="l" style="font-size:11.5px">${ex ? `<span class="fwa-chip">${gwEsc(fwName(ex.fw_id))}</span>` : ''}</td></tr>`;
-    }).join('') : '<tr><td colspan="8" style="text-align:center;color:#9ca3af;padding:16px">항목 없음</td></tr>') + '</tbody>';
+        <td class="l" style="font-size:11.5px;white-space:nowrap"><b>${gwEsc(fwName(fwDiscTarget(k, x)))}</b></td>
+        <td class="l" style="font-size:11.5px">${ex ? `<span class="fwa-chip${ex.fw_id != fwDiscTarget(k, x) ? ' warn' : ''}" title="${ex.fw_id != fwDiscTarget(k, x) ? '등록하면 등록 위치로 옮겨집니다' : ''}">${gwEsc(fwName(ex.fw_id))}${ex.fw_id != fwDiscTarget(k, x) ? ' → 이동' : ''}</span>` : ''}</td></tr>`;
+    }).join('') : '<tr><td colspan="9" style="text-align:center;color:#9ca3af;padding:16px">항목 없음</td></tr>') + '</tbody>';
   fwDiscSelText();
 }
 function fwDiscSelText() {
@@ -6377,9 +6625,12 @@ function fwDiscAll(on) {
   renderFwDisc();
 }
 async function importFwDisc() {
-  const items = [...fwDisc.sel].map(key => { const [k, i] = key.split(':'); const x = fwDisc.data[k][+i]; return { cidr: x.cidr, name: fwDisc.names[key] ?? fwDiscDefaultName(k, x), memo: `API 가져옴 · ${{ interfaces: '인터페이스 ' + x.ifc, routes: '라우팅 ' + x.proto, objects: '주소 객체' }[k]}` }; });
+  const src = fwDisc.data.source === 'snmp' ? 'SNMP' : 'API';
+  const items = [...fwDisc.sel].map(key => { const [k, i] = key.split(':'); const x = fwDisc.data[k][+i];
+    return { cidr: x.cidr, name: fwDisc.names[key] ?? fwDiscDefaultName(k, x), fw_id: fwDiscTarget(k, x), rename: k === 'objects' || key in fwDisc.names,
+      memo: `${src} 가져옴(${fwName(fwDisc.id)}) · ${{ interfaces: '인터페이스 ' + x.ifc, routes: '라우팅 ' + x.proto + (x.gw ? ' via ' + x.gw : ''), objects: '주소 객체' }[k]}` }; });
   if (!items.length) { alert('선택된 항목이 없습니다'); return; }
-  try { const r = await api('POST', `/api/fw-devices/${fwDisc.id}/import-networks`, { items }); showToast(`${r.added}개 대역 등록${r.renamed ? `, ${r.renamed}개 이름 변경` : ''}`); closeModal('fwDiscModal'); loadFwCfg(); }
+  try { const r = await api('POST', `/api/fw-devices/${fwDisc.id}/import-networks`, { items }); showToast(`${r.added}개 대역 등록${r.moved ? `, ${r.moved}개 위치 이동` : ''}${r.renamed ? `, ${r.renamed}개 이름 변경` : ''}`); closeModal('fwDiscModal'); loadFwCfg(); }
   catch (e) { alert(e.message); }
 }
 
@@ -6494,7 +6745,8 @@ function renderFwConn(pairs, services, res, E) {
   const need = [], unsure = [];
   let allowCnt = 0, total = 0;
   const cards = pairs.map((p, pi) => {
-    const head = `<code>${gwEsc(p.s.text)}</code> <span style="color:#9ca3af;font-size:11px">${gwEsc(locTxt(p.ls))}</span> → <code>${gwEsc(p.d.text)}</code> <span style="color:#9ca3af;font-size:11px">${gwEsc(locTxt(p.ld))}</span>`;
+    const pathTxt = p.rv.path && p.rv.path.length ? `<span style="margin-left:10px;font-size:11px;color:#64748b">경로: ${p.rv.path.map(x => `<span class="${fwKindCls(E.dev[x]?.kind)}">${gwEsc(E.dev[x]?.name || x)}</span>`).join(' → ')}</span>` : '';
+    const head = `<code>${gwEsc(p.s.text)}</code> <span style="color:#9ca3af;font-size:11px">${gwEsc(locTxt(p.ls))}</span> → <code>${gwEsc(p.d.text)}</code> <span style="color:#9ca3af;font-size:11px">${gwEsc(locTxt(p.ld))}</span>${pathTxt}`;
     if (p.rv.noNeed) return `<div class="fwa-card"><div class="fwa-head">${head}<span class="fwv fwv-allow" style="margin-left:auto">✅ ${gwEsc(p.rv.noNeed)}</span></div></div>`;
     const rows = services.map(svc => {
       const hops = p.fwList.map(f => ({ f, v: res[`${f}|${pi}|${svc}`] }));
@@ -6535,6 +6787,310 @@ function renderFwConn(pairs, services, res, E) {
         : n.v?.verdict === 'noapi' ? 'API 미연동 방화벽 — 장비에서 직접 확인 필요' : gwEsc(n.v?.why || n.v?.error || (n.v ? '경로 미상 상태의 결과 — 대역 등록 후 다시 확인 권장' : ''))}</td></tr>`).join('')}
     </tbody></table></div>` : '';
   return `<div class="sp-box"><div class="sp-box-title">결과</div>${banner}<div style="margin-top:12px">${policy}${cards}</div></div>`;
+}
+
+// ── ☁️ Azure 방화벽 정책 (대기열에 모아 두고 한꺼번에 적용) ──────────────
+const AZ = { policies: [], policy: null, rcgs: [], ipgroups: [], tags: [], queue: [], job: null, sel: new Set(), editId: null, poll: null, inited: false };
+const azEsc = gwEsc;
+const azLast = id => String(id || '').split('/').pop();
+const azIsAdmin = () => currentUser?.role === 'admin';
+function azStopPoll() { if (AZ.poll) { clearInterval(AZ.poll); AZ.poll = null; } }
+async function azInit() {
+  document.querySelectorAll('#azurePage .az-admin').forEach(el => el.style.display = azIsAdmin() ? '' : 'none');
+  azMulti('azSrcGrp', []); azMulti('azDstGrp', []);
+  azSrcTypeChanged(); azDstTypeChanged(); azAppDstTypeChanged();
+  if (!AZ.inited) { AZ.inited = true; await azLoadPolicies(false); }
+  azLoadQueue();
+}
+// 연결 설정
+async function azToggleSettings() {
+  const box = document.getElementById('azSettings');
+  if (box.style.display === 'none') {
+    box.style.display = '';
+    try {
+      const s = await api('GET', '/api/azure/settings');
+      document.getElementById('az-tenant').value = s.tenant_id; document.getElementById('az-client').value = s.client_id;
+      document.getElementById('az-secret').value = ''; document.getElementById('az-secret').placeholder = s.has_secret ? '등록됨 (바꿀 때만 입력)' : '';
+      document.getElementById('azSettingsInfo').textContent = s.updated_at ? `마지막 변경: ${String(s.updated_at).slice(0, 16).replace('T', ' ')} ${s.updated_by || ''}` : '';
+    } catch (e) { alert(e.message); }
+  } else box.style.display = 'none';
+}
+async function azSaveSettings() {
+  try {
+    await api('PUT', '/api/azure/settings', { tenant_id: document.getElementById('az-tenant').value.trim(), client_id: document.getElementById('az-client').value.trim(), secret: document.getElementById('az-secret').value });
+    showToast('Azure 연결 정보를 저장했습니다'); document.getElementById('az-secret').value = ''; azLoadPolicies(true);
+  } catch (e) { alert(e.message); }
+}
+async function azTest() {
+  showToast('Azure 연결 확인 중…');
+  try { const r = await api('POST', '/api/azure/test'); alert(`✅ Azure 연결 성공\n접근 가능한 구독 ${r.subscriptions.length}개\n` + r.subscriptions.map(s => `· ${s.name} (${s.state})`).join('\n')); }
+  catch (e) { alert('❌ Azure 연결 실패\n' + e.message + '\n\n확인할 것: 테넌트/클라이언트 ID·암호, 앱의 구독/리소스 그룹 권한, 서버에서 login.microsoftonline.com · management.azure.com 접속'); }
+}
+// 정책 / 규칙 컬렉션 그룹 / IP 그룹 / 서비스 태그
+async function azLoadPolicies(refresh) {
+  const sel = document.getElementById('azPolicy');
+  sel.innerHTML = '<option value="">정책 불러오는 중…</option>';
+  try {
+    const list = await api('GET', '/api/azure/policies' + (refresh ? '?refresh=1' : ''));
+    AZ.policies = list.filter(p => p.id);
+    const errs = list.filter(p => p.error);
+    if (!AZ.policies.length) { sel.innerHTML = `<option value="">${errs.length ? '정책 조회 오류' : '접근 가능한 방화벽 정책이 없습니다'}</option>`; document.getElementById('azPolicyInfo').textContent = errs.map(e => e.error).join(' / '); return; }
+    const last = (() => { try { return localStorage.getItem('azPolicy') || ''; } catch (e) { return ''; } })();
+    sel.innerHTML = '<option value="">정책 선택</option>' + AZ.policies.map(p => `<option value="${azEsc(p.id)}">${azEsc(p.name)} · ${azEsc(p.resource_group)} · ${azEsc(p.subscription)}${p.sku ? ' · ' + azEsc(p.sku) : ''}</option>`).join('');
+    sel.value = AZ.policies.some(p => p.id === last) ? last : (AZ.policies.length === 1 ? AZ.policies[0].id : '');
+    await azSelectPolicy(refresh);
+  } catch (e) {
+    sel.innerHTML = '<option value="">연결 안 됨</option>';
+    document.getElementById('azPolicyInfo').innerHTML = `<span style="color:#b91c1c">${azEsc(e.message)}</span>${azIsAdmin() ? ' — 🔑 Azure 연결에서 등록하세요' : ''}`;
+  }
+}
+async function azSelectPolicy(refresh) {
+  const id = document.getElementById('azPolicy').value;
+  AZ.policy = AZ.policies.find(p => p.id === id) || null;
+  try { localStorage.setItem('azPolicy', id); } catch (e) {}
+  AZ.rcgs = []; AZ.ipgroups = []; AZ.tags = [];
+  azFillRcg();
+  if (!AZ.policy) { document.getElementById('azPolicyInfo').textContent = ''; return; }
+  document.getElementById('azPolicyInfo').textContent = '규칙 컬렉션 불러오는 중…';
+  const q = `policy=${encodeURIComponent(id)}${refresh ? '&refresh=1' : ''}`;
+  const [rcgs, ipg] = await Promise.all([api('GET', '/api/azure/rcgs?' + q).catch(e => ({ error: e.message })), api('GET', '/api/azure/ipgroups?' + q).catch(e => ({ error: e.message }))]);
+  AZ.rcgs = Array.isArray(rcgs) ? rcgs : []; AZ.ipgroups = Array.isArray(ipg) ? ipg : [];
+  document.getElementById('azPolicyInfo').innerHTML = [rcgs.error ? `<span style="color:#b91c1c">규칙 컬렉션: ${azEsc(rcgs.error)}</span>` : `규칙 컬렉션 그룹 ${AZ.rcgs.length}개`, ipg.error ? `<span style="color:#b45309">IP 그룹: ${azEsc(ipg.error)}</span>` : `IP 그룹 ${AZ.ipgroups.length}개`, azEsc(AZ.policy.location || '')].join(' · ');
+  azFillRcg();
+  const opts = AZ.ipgroups.map(g => ({ value: g.id, label: `${g.name} (${g.count}개${g.sample.length ? ': ' + g.sample.slice(0, 3).join(', ') + (g.count > 3 ? '…' : '') : ''})` }));
+  azMulti('azSrcGrp', opts); azMulti('azDstGrp', opts);
+  api('GET', `/api/azure/servicetags?policy=${encodeURIComponent(id)}&location=${encodeURIComponent(AZ.policy.location || '')}`).then(tags => {
+    AZ.tags = tags; document.getElementById('azTagList').innerHTML = tags.map(x => `<option value="${azEsc(x)}">`).join('');
+  }).catch(() => {});
+}
+function azFillRcg(keep) {
+  const sel = document.getElementById('azRcg'), cur = keep ?? sel.value;
+  sel.innerHTML = '<option value="">선택하지 않음</option>' + AZ.rcgs.map(g => `<option value="${azEsc(g.name)}">${azEsc(g.name)} (우선순위 ${g.priority ?? '-'})</option>`).join('');
+  sel.value = AZ.rcgs.some(g => g.name === cur) ? cur : '';
+  azRcgChanged();
+}
+function azRcgChanged(keepCol) {
+  const g = AZ.rcgs.find(x => x.name === document.getElementById('azRcg').value);
+  const sel = document.getElementById('azCol'), cur = keepCol ?? sel.value;
+  const cols = (g?.collections || []).filter(c => c.kind === 'filter');
+  sel.innerHTML = '<option value="">선택하지 않음</option>' + cols.map(c => `<option value="${azEsc(c.name)}">${azEsc(c.name)} · ${c.action === 'Deny' ? '거부' : '허용'} · ${{ network: '네트워크', application: '애플리케이션', mixed: '혼합' }[c.rule_type] || '규칙 없음'} ${c.rule_count}개 (우선순위 ${c.priority})</option>`).join('');
+  sel.value = cols.some(c => c.name === cur) ? cur : '';
+  azColChanged();
+}
+function azCurCol() {
+  const g = AZ.rcgs.find(x => x.name === document.getElementById('azRcg').value);
+  return (g?.collections || []).find(c => c.name === document.getElementById('azCol').value) || null;
+}
+function azColChanged() {
+  const c = azCurCol(), radios = document.querySelectorAll('input[name=azType]');
+  const fixed = c && ['network', 'application'].includes(c.rule_type) ? c.rule_type : null;
+  // 빈 컬렉션: 같은 그룹의 다른 컬렉션 종류를 기본값으로 (없으면 네트워크)
+  const g = AZ.rcgs.find(x => x.name === document.getElementById('azRcg').value);
+  const guess = fixed || (g?.collections || []).map(x => x.rule_type).find(x => x === 'network' || x === 'application') || 'network';
+  radios.forEach(r => { r.disabled = !!fixed; if (c) r.checked = r.value === guess; });
+  document.getElementById('azTypeNote').textContent = fixed ? `이 컬렉션은 ${fixed === 'network' ? '네트워크' : '애플리케이션'} 규칙 컬렉션입니다${c.action === 'Deny' ? ' · ⚠️ 거부(Deny) 컬렉션' : ''}` : c ? '빈 컬렉션 — 규칙 종류를 고르세요' : '';
+  azTypeChanged();
+}
+const azType = () => document.querySelector('input[name=azType]:checked')?.value || 'network';
+function azTypeChanged() {
+  const app = azType() === 'application';
+  document.getElementById('azNetFields').style.display = app ? 'none' : '';
+  document.getElementById('azAppFields').style.display = app ? '' : 'none';
+  if (!AZ.editId) document.getElementById('azFormTitle').textContent = app ? '애플리케이션 규칙 추가' : '네트워크 규칙 추가';
+}
+function azSrcTypeChanged() {
+  const g = document.getElementById('azSrcType').value === 'ipgroup';
+  document.getElementById('azSrcIpRow').style.display = g ? 'none' : '';
+  document.getElementById('azSrcGrpRow').style.display = g ? '' : 'none';
+}
+function azDstTypeChanged() {
+  const t = document.getElementById('azDstType').value;
+  document.getElementById('azDstRow').style.display = t === 'ipgroup' ? 'none' : '';
+  document.getElementById('azDstGrpRow').style.display = t === 'ipgroup' ? '' : 'none';
+  document.getElementById('azDstLabel').textContent = { ip: '대상 IP 주소', fqdn: '대상 FQDN', servicetag: '대상 서비스 태그' }[t] || '대상';
+  const el = document.getElementById('azDst');
+  el.placeholder = { ip: '172.16.2.0/24, 172.16.1.4, 10.0.0.1-10.0.0.9, *', fqdn: 'sap.ksm.co.kr (DNS 프록시 필요)', servicetag: 'AzureCloud, Storage.KoreaCentral …' }[t] || '';
+  el.setAttribute('list', t === 'servicetag' ? 'azTagList' : '');
+}
+function azAppDstTypeChanged() {
+  const t = document.getElementById('azAppDstType').value;
+  document.getElementById('azAppDstLabel').textContent = { fqdn: '대상 FQDN', url: '대상 URL', fqdntag: 'FQDN 태그', webcategory: '웹 범주' }[t];
+  document.getElementById('azAppDst').placeholder = { fqdn: '*.microsoft.com, www.ksm.co.kr', url: 'www.example.com/path', fqdntag: 'WindowsUpdate, AzureKubernetesService', webcategory: 'Gambling, SocialNetworking' }[t];
+  document.getElementById('azTlsRow').style.display = t === 'url' ? 'flex' : 'none';
+}
+// 검색 가능한 다중 선택 (IP 그룹)
+function azMulti(id, options, selected) {
+  const box = document.getElementById(id);
+  const prev = selected || azMultiVal(id);
+  box.dataset.opts = JSON.stringify(options);
+  box.innerHTML = options.length
+    ? `<input class="az-ms-q" placeholder="검색 (${options.length}개)" oninput="azMultiFilter('${id}', this.value)" /><div class="az-ms-list">${options.map(o => `<label data-l="${azEsc(o.label.toLowerCase())}"><input type="checkbox" value="${azEsc(o.value)}" ${prev.includes(o.value) ? 'checked' : ''} onchange="azMultiSel('${id}')" /> ${azEsc(o.label)}</label>`).join('')}</div><div class="az-ms-sel"></div>`
+    : '<div style="padding:8px 10px;font-size:12px;color:#9ca3af">IP 그룹이 없거나 정책을 먼저 고르세요</div>';
+  azMultiSel(id);
+}
+const azMultiVal = id => [...document.querySelectorAll(`#${id} .az-ms-list input:checked`)].map(x => x.value);
+function azMultiSel(id) { const n = azMultiVal(id).length, el = document.querySelector(`#${id} .az-ms-sel`); if (el) el.textContent = n ? `${n}개 선택됨` : '선택 없음'; }
+function azMultiFilter(id, q) { q = q.trim().toLowerCase(); document.querySelectorAll(`#${id} .az-ms-list label`).forEach(l => l.style.display = !q || l.dataset.l.includes(q) ? '' : 'none'); }
+function azMultiSet(id, vals) { document.querySelectorAll(`#${id} .az-ms-list input`).forEach(x => x.checked = vals.includes(x.value)); azMultiSel(id); }
+
+// 폼 ↔ 규칙
+function azReadForm() {
+  return {
+    name: document.getElementById('azName').value.trim(), description: document.getElementById('azDesc').value.trim(),
+    source_type: document.getElementById('azSrcType').value, source: document.getElementById('azSrc').value, source_ipgroups: azMultiVal('azSrcGrp'),
+    dest_type: azType() === 'application' ? document.getElementById('azAppDstType').value : document.getElementById('azDstType').value,
+    dest: azType() === 'application' ? document.getElementById('azAppDst').value : document.getElementById('azDst').value, dest_ipgroups: azMultiVal('azDstGrp'),
+    protocols: [...document.querySelectorAll('#azProto input:checked')].map(x => x.value), ports: document.getElementById('azPorts').value,
+    app_protocols: document.getElementById('azAppProto').value, terminate_tls: document.getElementById('azTls').checked,
+  };
+}
+function azFillForm(row, asCopy) {
+  const r = row.rule || {};
+  document.getElementById('azRcg').value = row.rcg_name; azRcgChanged(row.collection_name);
+  document.querySelectorAll('input[name=azType]').forEach(x => { if (!x.disabled) x.checked = x.value === row.rule_type; }); azTypeChanged();
+  document.getElementById('azName').value = asCopy ? r.name + '_copy' : r.name;
+  document.getElementById('azDesc').value = r.description || '';
+  const srcG = (r.sourceIpGroups || []).length > 0;
+  document.getElementById('azSrcType').value = srcG ? 'ipgroup' : 'ip'; azSrcTypeChanged();
+  document.getElementById('azSrc').value = (r.sourceAddresses || []).join(', '); azMultiSet('azSrcGrp', r.sourceIpGroups || []);
+  if (row.rule_type === 'network') {
+    const dt = (r.destinationIpGroups || []).length ? 'ipgroup' : (r.destinationFqdns || []).length ? 'fqdn' : (r.destinationAddresses || []).some(x => /^[A-Za-z]/.test(x)) ? 'servicetag' : 'ip';
+    document.getElementById('azDstType').value = dt; azDstTypeChanged();
+    document.getElementById('azDst').value = (dt === 'fqdn' ? r.destinationFqdns : r.destinationAddresses || []).join(', '); azMultiSet('azDstGrp', r.destinationIpGroups || []);
+    document.querySelectorAll('#azProto input').forEach(x => x.checked = (r.ipProtocols || []).includes(x.value));
+    document.getElementById('azPorts').value = (r.destinationPorts || []).join(',');
+  } else {
+    const dt = (r.targetUrls || []).length ? 'url' : (r.fqdnTags || []).length ? 'fqdntag' : (r.webCategories || []).length ? 'webcategory' : 'fqdn';
+    document.getElementById('azAppDstType').value = dt; azAppDstTypeChanged();
+    document.getElementById('azAppDst').value = ({ fqdn: r.targetFqdns, url: r.targetUrls, fqdntag: r.fqdnTags, webcategory: r.webCategories }[dt] || []).join(', ');
+    document.getElementById('azAppProto').value = (r.protocols || []).map(p => `${p.protocolType}:${p.port}`).join(',');
+    document.getElementById('azTls').checked = !!r.terminateTLS;
+  }
+}
+function azResetForm(full) {
+  AZ.editId = null;
+  if (full) { document.getElementById('azSrcType').value = 'ip'; document.getElementById('azDstType').value = 'ip'; document.getElementById('azAppDstType').value = 'fqdn'; azSrcTypeChanged(); azDstTypeChanged(); azAppDstTypeChanged(); }
+  ['azName', 'azDesc', 'azSrc', 'azDst', 'azPorts', 'azAppDst'].forEach(i => document.getElementById(i).value = '');
+  document.getElementById('azAppProto').value = 'Https:443'; document.getElementById('azTls').checked = false;
+  azMultiSet('azSrcGrp', []); azMultiSet('azDstGrp', []);
+  document.querySelectorAll('#azProto input').forEach(x => x.checked = x.value === 'TCP');
+  document.getElementById('azSubmit').textContent = '＋ 대기열에 추가';
+  azTypeChanged();
+}
+async function azSubmit() {
+  if (!AZ.policy) { alert('정책을 먼저 선택하세요'); return; }
+  const body = { policy_id: AZ.policy.id, policy_name: AZ.policy.name, rcg_name: document.getElementById('azRcg').value, collection_name: document.getElementById('azCol').value, rule_type: azType(), form: azReadForm() };
+  if (!body.rcg_name || !body.collection_name) { alert('규칙 컬렉션 그룹과 규칙 컬렉션을 선택하세요'); return; }
+  const col = azCurCol();
+  if (col && col.rule_names.includes(body.form.name)) { alert(`이 컬렉션에 같은 이름의 규칙(${body.form.name})이 이미 있습니다`); return; }
+  try {
+    if (AZ.editId) { await api('PUT', `/api/azure/queue/${AZ.editId}`, body); showToast('대기열 항목을 수정했습니다'); }
+    else { await api('POST', '/api/azure/queue', body); showToast('대기열에 추가했습니다'); }
+    const keepName = !AZ.editId;
+    azResetForm();
+    if (keepName) document.getElementById('azName').focus();
+    azLoadQueue();
+  } catch (e) { alert(e.message); }
+}
+// 대기열
+async function azLoadQueue() {
+  const st = document.querySelector('input[name=azQf]:checked')?.value || 'open';
+  try {
+    const r = await api('GET', '/api/azure/queue?status=' + st);
+    AZ.queue = r.rows; AZ.job = r.job;
+  } catch (e) { AZ.queue = []; document.getElementById('azQTable').innerHTML = `<tbody><tr><td style="color:#b91c1c;padding:16px">${azEsc(e.message)}</td></tr></tbody>`; return; }
+  for (const id of [...AZ.sel]) if (!AZ.queue.some(q => q.id === id && ['pending', 'failed', 'unknown'].includes(q.status))) AZ.sel.delete(id);
+  azRenderQueue(); azRenderJob();
+  const running = AZ.job && !AZ.job.finished;
+  if (running && !AZ.poll) AZ.poll = setInterval(azLoadQueue, 4000);
+  if (!running && AZ.poll) { azStopPoll(); if (AZ.job?.finished && AZ.policy) azSelectPolicy(true); }
+}
+const AZ_ST = { pending: ['대기', 'pending'], applying: ['적용 중', 'applying'], waiting: ['Azure 반영 중', 'waiting'], done: ['완료', 'done'], failed: ['실패', 'failed'], unknown: ['확인 필요', 'unknown'], canceled: ['취소', 'pending'] };
+function azRuleSummary(q) {
+  const r = q.rule || {}, ipg = ids => ids.map(x => '📦 ' + azLast(x));
+  const src = [...(r.sourceAddresses || []), ...ipg(r.sourceIpGroups || [])];
+  let dst, svc;
+  if (q.rule_type === 'network') {
+    dst = [...(r.destinationAddresses || []), ...ipg(r.destinationIpGroups || []), ...(r.destinationFqdns || [])];
+    svc = `${(r.ipProtocols || []).join('/')} ${(r.destinationPorts || []).join(',')}`;
+  } else {
+    dst = [...(r.targetFqdns || []), ...(r.targetUrls || []), ...(r.fqdnTags || []).map(x => '🏷 ' + x), ...(r.webCategories || []).map(x => '🗂 ' + x)];
+    svc = (r.protocols || []).map(p => `${p.protocolType}:${p.port}`).join(',');
+  }
+  const list = a => a.length > 3 ? `${a.slice(0, 3).map(azEsc).join('<br>')}<br><span style="color:#9ca3af">외 ${a.length - 3}개</span>` : a.map(azEsc).join('<br>');
+  return { src: list(src), dst: list(dst), svc: azEsc(svc) };
+}
+function azRenderQueue() {
+  const rows = AZ.queue, sel = AZ.sel;
+  document.getElementById('azQCount').textContent = `${rows.length}건`;
+  const selectable = rows.filter(q => ['pending', 'failed', 'unknown'].includes(q.status));
+  const allOn = selectable.length && selectable.every(q => sel.has(q.id));
+  document.getElementById('azQTable').innerHTML = `<thead><tr><th style="width:28px"><input type="checkbox" ${allOn ? 'checked' : ''} onchange="azSelAll(this.checked)" title="대기·실패 항목 전체 선택" /></th><th style="text-align:left">위치</th><th style="text-align:left">이름</th><th style="text-align:left">원본</th><th style="text-align:left">대상</th><th style="text-align:left">서비스</th><th style="text-align:left">상태</th><th></th></tr></thead><tbody>` +
+    (rows.length ? rows.map(q => {
+      const s = azRuleSummary(q), [lab, cls] = AZ_ST[q.status] || [q.status, 'pending'], can = ['pending', 'failed', 'unknown'].includes(q.status);
+      return `<tr${sel.has(q.id) ? ' style="background:#eff6ff"' : ''}>
+        <td>${can ? `<input type="checkbox" ${sel.has(q.id) ? 'checked' : ''} onchange="azSelToggle(${q.id}, this.checked)" />` : ''}</td>
+        <td class="l" style="white-space:nowrap"><div style="font-size:11px;color:#9ca3af">${azEsc(q.policy_name || azLast(q.policy_id))}</div>${azEsc(q.rcg_name)} › <b>${azEsc(q.collection_name)}</b></td>
+        <td class="l"><b>${azEsc(q.rule_name)}</b><div style="font-size:10.5px;color:#9ca3af">${q.rule_type === 'network' ? '네트워크' : '애플리케이션'}${q.rule?.description ? ' · ' + azEsc(q.rule.description) : ''}</div></td>
+        <td class="l"><code>${s.src}</code></td><td class="l"><code>${s.dst}</code></td><td class="l" style="white-space:nowrap"><b>${s.svc}</b></td>
+        <td class="l"><span class="az-st az-st-${cls}">${lab}</span>${q.error ? `<div style="font-size:10.5px;color:${q.status === 'failed' ? '#b91c1c' : '#92400e'};max-width:260px;white-space:normal;margin-top:3px">${azEsc(q.error)}</div>` : ''}
+          ${q.applied_at ? `<div style="font-size:10px;color:#9ca3af">${azEsc(String(q.applied_at).slice(0, 16).replace('T', ' '))} ${azEsc(q.applied_by || '')}</div>` : ''}</td>
+        <td style="white-space:nowrap">${can ? `<button class="btn btn-outline btn-sm" onclick="azEdit(${q.id})">수정</button> ` : ''}<button class="btn btn-outline btn-sm" onclick="azCopy(${q.id})" title="이 규칙을 폼에 복사">복제</button></td></tr>`;
+    }).join('') : '<tr><td colspan="8" style="text-align:center;color:#9ca3af;padding:24px">대기열이 비어 있습니다 — 왼쪽에서 규칙을 추가하세요</td></tr>') + '</tbody>';
+  azSelInfo();
+}
+function azSelToggle(id, on) { on ? AZ.sel.add(id) : AZ.sel.delete(id); azRenderQueue(); }
+function azSelAll(on) { AZ.queue.forEach(q => { if (['pending', 'failed', 'unknown'].includes(q.status)) on ? AZ.sel.add(q.id) : AZ.sel.delete(q.id); }); azRenderQueue(); }
+function azSelInfo() {
+  const rows = AZ.queue.filter(q => AZ.sel.has(q.id)), mode = document.getElementById('azMode').value;
+  const saves = mode === 'batch' ? new Set(rows.map(q => q.policy_id + '|' + q.rcg_name)).size : rows.length;
+  document.getElementById('azSelInfo').innerHTML = rows.length ? `<b>${rows.length}개</b> 선택 · Azure 저장 <b>${saves}번</b> (예상 약 ${saves * 5}분, 한 번에 약 5분 기준)` : '적용할 규칙을 선택하세요';
+}
+function azEdit(id) {
+  const q = AZ.queue.find(x => x.id === id); if (!q) return;
+  if (AZ.policy?.id !== q.policy_id) { alert(`이 항목은 다른 정책(${q.policy_name})의 규칙입니다. 위에서 그 정책을 선택한 뒤 수정하세요.`); return; }
+  azFillForm(q, false); AZ.editId = id;
+  document.getElementById('azFormTitle').textContent = `대기열 항목 수정 #${id}`;
+  document.getElementById('azSubmit').textContent = '💾 수정 저장';
+  document.querySelector('.az-blade').scrollIntoView({ behavior: 'smooth' });
+}
+function azCopy(id) {
+  const q = AZ.queue.find(x => x.id === id); if (!q) return;
+  if (AZ.policy?.id !== q.policy_id) { alert(`이 항목은 다른 정책(${q.policy_name})의 규칙입니다. 위에서 그 정책을 선택한 뒤 복제하세요.`); return; }
+  AZ.editId = null; azFillForm(q, true);
+  document.getElementById('azSubmit').textContent = '＋ 대기열에 추가';
+  document.querySelector('.az-blade').scrollIntoView({ behavior: 'smooth' });
+}
+async function azDeleteSelected() {
+  const ids = [...AZ.sel]; if (!ids.length) { alert('삭제할 항목을 선택하세요'); return; }
+  if (!confirm(`선택한 ${ids.length}개 항목을 대기열에서 삭제할까요? (Azure에는 영향 없음)`)) return;
+  try { const r = await api('POST', '/api/azure/queue/delete', { ids }); AZ.sel.clear(); showToast(`${r.deleted}개 삭제했습니다`); azLoadQueue(); } catch (e) { alert(e.message); }
+}
+async function azApply() {
+  const rows = AZ.queue.filter(q => AZ.sel.has(q.id)); if (!rows.length) { alert('적용할 항목을 선택하세요'); return; }
+  const mode = document.getElementById('azMode').value;
+  const groups = {}; rows.forEach(q => { const k = `${q.policy_name} / ${q.rcg_name}`; (groups[k] ||= []).push(q.rule_name); });
+  const saves = mode === 'batch' ? Object.keys(groups).length : rows.length;
+  const msg = `Azure 방화벽에 규칙 ${rows.length}개를 적용합니다.\n방식: ${mode === 'batch' ? '묶어서 (규칙 컬렉션 그룹마다 1번 저장)' : '하나씩 차례대로'} · 저장 ${saves}번 (약 ${saves * 5}분)\n\n` +
+    Object.entries(groups).map(([k, v]) => `■ ${k}\n   ${v.slice(0, 8).join(', ')}${v.length > 8 ? ` 외 ${v.length - 8}개` : ''}`).join('\n') + '\n\n서버가 순서대로 처리하므로 이 화면을 닫아도 계속 진행됩니다. 시작할까요?';
+  if (!confirm(msg)) return;
+  try { await api('POST', '/api/azure/apply', { ids: rows.map(q => q.id), mode }); AZ.sel.clear(); showToast('적용을 시작했습니다'); azLoadQueue(); }
+  catch (e) { alert('적용 시작 실패: ' + e.message); }
+}
+async function azStop() { if (!confirm('지금 저장 중인 그룹까지만 끝내고 나머지는 대기로 돌릴까요?')) return; await api('POST', '/api/azure/apply/stop'); showToast('현재 저장이 끝나면 멈춥니다'); azLoadQueue(); }
+function azRenderJob() {
+  const j = AZ.job, box = document.getElementById('azJob');
+  if (!j) { box.innerHTML = ''; return; }
+  const run = !j.finished, pct = j.total ? Math.round(((j.step - (run ? 1 : 0)) / j.total) * 100) : 0;
+  box.innerHTML = `<div style="border:1px solid ${run ? '#bfdbfe' : '#bbf7d0'};background:${run ? '#eff6ff' : '#f0fdf4'};border-radius:10px;padding:10px 14px;margin-bottom:10px">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <b style="color:${run ? '#1d4ed8' : '#15803d'}">${run ? '⏳ 적용 중' : '✔ 적용 작업 끝'}</b>
+      <span style="font-size:12px;color:#374151">${j.total ? `${j.step}/${j.total}번째 저장` : ''} · ${j.mode === 'batch' ? '묶어서' : '하나씩'} · ${azEsc(j.by || '')} · 시작 ${azEsc(String(j.started).slice(11, 16))}</span>
+      ${run && azIsAdmin() ? `<button class="btn btn-outline btn-sm" style="margin-left:auto" onclick="azStop()" ${j.cancel ? 'disabled' : ''}>${j.cancel ? '멈추는 중…' : '⏹ 중지'}</button>` : ''}
+    </div>
+    <div style="font-size:12px;color:#4b5563;margin-top:4px">${azEsc(j.message || '')}</div>
+    ${run ? `<div style="height:6px;background:#dbeafe;border-radius:3px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:#2563eb;transition:width .5s"></div></div>` : ''}
+  </div>`;
 }
 
 // ── 정책 분석 결과 ──────────────────────────────────────────
@@ -9779,10 +10335,12 @@ function switchTab(tab) {
   document.getElementById('gwinboxPage').style.display = tab === 'gwinbox' ? 'block' : 'none';
   document.getElementById('spendPage').style.display = tab === 'spend' ? 'block' : 'none';
   document.getElementById('fwcfgPage').style.display = tab === 'fwcfg' ? 'block' : 'none';
+  document.getElementById('azurePage').style.display = tab === 'azure' ? 'block' : 'none';
+  if (tab !== 'azure') azStopPoll();
   document.getElementById('settingsPage').style.display = tab === 'settings' ? 'block' : 'none';
 
-  ['main','cable','ip','devices','fw','fwcfg','incident','conreq','conbox','gwinbox','spend','settings'].forEach(t => {
-    ['tab-'+t,'tab-'+t+'-s','tab-'+t+'-c','tab-'+t+'-ip','tab-'+t+'-d','tab-'+t+'-fw','tab-'+t+'-incident','tab-'+t+'-conreq','tab-'+t+'-conbox','tab-'+t+'-gwinbox','tab-'+t+'-spend','tab-'+t+'-fwcfg'].forEach(id => {
+  ['main','cable','ip','devices','fw','fwcfg','azure','incident','conreq','conbox','gwinbox','spend','settings'].forEach(t => {
+    ['tab-'+t,'tab-'+t+'-s','tab-'+t+'-c','tab-'+t+'-ip','tab-'+t+'-d','tab-'+t+'-fw','tab-'+t+'-incident','tab-'+t+'-conreq','tab-'+t+'-conbox','tab-'+t+'-gwinbox','tab-'+t+'-spend','tab-'+t+'-fwcfg','tab-'+t+'-azure'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.toggle('active', t === tab);
     });
@@ -9797,6 +10355,7 @@ function switchTab(tab) {
   if (tab === 'gwinbox') { loadGwInbox(); loadGwRunBar(); }
   if (tab === 'spend') { loadSpend(); }
   if (tab === 'fwcfg') { loadFwCfg(); }
+  if (tab === 'azure') { azInit(); }
   if (tab === 'conbox') { loadConBox(); setTimeout(()=>initColResize(document.querySelector('#conboxPage table'),'colWidths_conbox'),100); }
 }
 
@@ -10367,6 +10926,7 @@ const TAB_DEFS = [
   { key: 'devices',  label: '🔌 네트워크 장비' },
   { key: 'fw',       label: '🔥 방화벽 정책요청' },
   { key: 'fwcfg',    label: '🧱 방화벽 구성' },
+  { key: 'azure',    label: '☁️ Azure 정책' },
   { key: 'incident', label: '🚨 장애 이력' },
   { key: 'conreq',   label: '📋 공사 요청' },
   { key: 'conbox',   label: '📬 공사 요청함' },
@@ -10374,7 +10934,7 @@ const TAB_DEFS = [
   { key: 'spend',    label: '💰 지출 현황' },
   { key: 'settings', label: '⚙️ 설정',            fixed: true },
 ];
-const TAB_PAGE_ID = { main:'mainPage', cable:'cablePage', ip:'ipPage', devices:'devicesPage', fw:'firewallPage', fwcfg:'fwcfgPage',
+const TAB_PAGE_ID = { main:'mainPage', cable:'cablePage', ip:'ipPage', devices:'devicesPage', fw:'firewallPage', fwcfg:'fwcfgPage', azure:'azurePage',
   incident:'incidentPage', conreq:'conreqPage', conbox:'conboxPage', gwinbox:'gwinboxPage', spend:'spendPage', settings:'settingsPage' };
 
 function getHiddenTabs() {

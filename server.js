@@ -284,6 +284,19 @@ async function initDB() {
   await pool.query("ALTER TABLE fw_devices ADD COLUMN api_client_id VARCHAR(255)").catch(()=>{});
   await pool.query("ALTER TABLE fw_devices ADD COLUMN api_secret TEXT").catch(()=>{});
   await pool.query("ALTER TABLE fw_devices ADD COLUMN api_insecure TINYINT DEFAULT 1").catch(()=>{});
+  await pool.query("ALTER TABLE fw_devices ADD COLUMN api_opts TEXT").catch(()=>{});   // SNMP 등 비밀 아닌 연동 옵션(JSON)
+  // Azure 방화벽 정책 대기열: 입력해 둔 규칙을 서버가 순서대로 Azure에 반영
+  await run(`CREATE TABLE IF NOT EXISTS azure_fw_queue (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    policy_id VARCHAR(500) NOT NULL, policy_name VARCHAR(200),
+    rcg_name VARCHAR(200) NOT NULL, collection_name VARCHAR(200) NOT NULL,
+    rule_type VARCHAR(20) NOT NULL, rule_name VARCHAR(200), rule TEXT NOT NULL,
+    status VARCHAR(20) DEFAULT 'pending', error TEXT, job_id VARCHAR(40),
+    created_by VARCHAR(100), created_at DATETIME DEFAULT NOW(),
+    applied_by VARCHAR(100), applied_at DATETIME
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  // 서버가 적용 도중 재시작됐으면 '확인 필요'로 표시 (Azure에는 반영됐을 수도 있음)
+  await pool.query("UPDATE azure_fw_queue SET status='unknown', error='적용 중 서버가 재시작됨 — Azure 포털에서 반영 여부를 확인하세요' WHERE status IN ('applying','waiting')").catch(()=>{});
   await run(`CREATE TABLE IF NOT EXISTS fw_networks (
     id INT AUTO_INCREMENT PRIMARY KEY,
     cidr VARCHAR(255) NOT NULL, name VARCHAR(100), fw_id INT, memo TEXT,
@@ -519,13 +532,30 @@ app.get('/api/constructions', authMiddleware, async (req, res) => {
 const FW_DEV_COLS = ['name', 'kind', 'vendor', 'mgmt_ip', 'parent_id', 'is_edge', 'api_type', 'api_url', 'memo', 'sort'];
 // API 비밀값은 화면으로 내보내지 않음 (등록 여부만)
 function fwDevPublic(d) {
-  const { api_secret, ...rest } = d;
-  return { ...rest, api_has_secret: !!api_secret };
+  const { api_secret, api_opts, ...rest } = d;
+  let opts = null; try { opts = api_opts ? JSON.parse(api_opts) : null; } catch (e) {}
+  return { ...rest, api_opts: opts, api_has_secret: !!api_secret || !!opts?.net_device_id };
 }
 // API 계정(Client ID/Secret)은 관리자만 변경. Secret은 비워 두면 기존 값 유지
 async function saveFwApiCreds(id, body, user) {
-  if (!body || body.api_client_id === undefined) return;
-  if (user?.role !== 'admin') return;
+  if (user?.role !== 'admin' || !body) return;
+  if (body.api_type === 'SNMP' && body.snmp) {
+    // SNMP: 옵션은 api_opts(JSON), community / v3 키는 암호화해서 api_secret(JSON)에
+    const o = body.snmp, opts = {
+      net_device_id: o.net_device_id ? parseInt(o.net_device_id, 10) : null,
+      host: s(o.host), port: parseInt(o.port, 10) || 161, version: o.version === '3' ? '3' : '2c',
+      auth_proto: s(o.auth_proto) || 'sha', priv_proto: s(o.priv_proto) || 'aes', level: s(o.level) || 'authPriv',
+      vrfs: s(o.vrfs),
+    };
+    let old = {};
+    const cur = await queryOne('SELECT api_secret FROM fw_devices WHERE id=?', [id]);
+    try { old = cur?.api_secret ? JSON.parse(decryptText(cur.api_secret)) : {}; } catch (e) { old = {}; }
+    const sec = { community: s(o.community) || old.community || '', auth_key: s(o.auth_key) || old.auth_key || '', priv_key: s(o.priv_key) || old.priv_key || '' };
+    const hasSecret = opts.net_device_id || sec.community || sec.auth_key;
+    await dbRun('UPDATE fw_devices SET api_client_id=?, api_opts=?, api_secret=? WHERE id=?', [opts.version === '3' ? s(o.user) : '', JSON.stringify(opts), hasSecret ? encryptText(JSON.stringify(sec)) : null, id]);
+    return;
+  }
+  if (body.api_client_id === undefined) return;
   const sets = ['api_client_id=?', 'api_insecure=?'], vals = [s(body.api_client_id), body.api_insecure === false || body.api_insecure === 0 ? 0 : 1];
   if (body.api_secret_clear) sets.push('api_secret=NULL');
   else if (s(body.api_secret)) { sets.push('api_secret=?'); vals.push(encryptText(s(body.api_secret))); }
@@ -594,6 +624,334 @@ app.delete('/api/fw-networks/:id', authMiddleware, requireWrite, async (req, res
   try { await dbRun('DELETE FROM fw_networks WHERE id=?', [req.params.id]); res.json({ success: true }); }
   catch(e) { res.status(500).json({ error: e.message }); }
 });
+
+
+// ── Azure Firewall Policy (서비스 주체로 ARM REST API 호출) ───────────────
+// 설정: app_settings 'azure_fw' = { tenant_id, client_id, secret(암호화) }
+// 규칙 추가 = 규칙 컬렉션 그룹(RCG) GET → 규칙 추가 → PUT(If-Match etag) → 비동기 작업 완료까지 대기
+const AZ_LOGIN = (process.env.AZURE_LOGIN_URL || 'https://login.microsoftonline.com').replace(/\/+$/, '');
+const AZ_ARM = (process.env.AZURE_ARM_URL || 'https://management.azure.com').replace(/\/+$/, '');
+const AZ_API = process.env.AZURE_NETWORK_API_VERSION || '2023-11-01';
+const azure = (() => {
+  let tok = null;   // { key, token, exp }
+  const cache = new Map();
+  async function cfg() {
+    const row = await getSetting('azure_fw');
+    let c = {}; try { c = row?.v ? JSON.parse(row.v) : {}; } catch (e) {}
+    if (!c.tenant_id || !c.client_id || !c.secret) throw new Error('Azure 연결 정보가 등록되지 않았습니다 (설정 → Azure 연결)');
+    return { ...c, secret: decryptText(c.secret) };
+  }
+  async function token() {
+    const c = await cfg(), key = c.tenant_id + '|' + c.client_id + '|' + c.secret.length;
+    if (tok && tok.key === key && Date.now() < tok.exp - 120e3) return tok.token;
+    const r = await fetch(`${AZ_LOGIN}/${encodeURIComponent(c.tenant_id)}/oauth2/v2.0/token`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: c.client_id, client_secret: c.secret, scope: AZ_ARM.replace(/^http:/, 'https:') + '/.default' }),
+    }).catch(e => { throw new Error('Azure 로그인 서버 연결 실패: ' + (e.cause?.code || e.message)); });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) throw new Error('Azure 로그인 실패: ' + (j.error_description || j.error || r.status).toString().split('\n')[0].slice(0, 300));
+    tok = { key, token: j.access_token, exp: Date.now() + (+j.expires_in || 3600) * 1000 };
+    return tok.token;
+  }
+  async function req(method, pathOrUrl, { body, headers = {}, raw = false } = {}) {
+    const url = /^https?:/.test(pathOrUrl) ? pathOrUrl : AZ_ARM + pathOrUrl;
+    const r = await fetch(url, {
+      method, headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json', ...headers },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }).catch(e => { throw new Error('Azure 연결 실패: ' + (e.cause?.code || e.message)); });
+    const text = await r.text(); let j = null; try { j = text ? JSON.parse(text) : null; } catch (e) {}
+    if (raw) return { status: r.status, json: j, headers: r.headers };
+    if (!r.ok) { const e = new Error(`Azure ${r.status}: ${j?.error?.message || j?.error?.code || text.slice(0, 300)}`); e.status = r.status; e.code = j?.error?.code; throw e; }
+    return j;
+  }
+  async function listAll(path) {   // nextLink 따라가며 전부
+    const out = []; let url = path;
+    for (let i = 0; url && i < 50; i++) { const j = await req('GET', url); out.push(...(j?.value || [])); url = j?.nextLink || null; }
+    return out;
+  }
+  async function cached(key, ttl, fn) {
+    const c = cache.get(key); if (c && Date.now() - c.at < ttl) return c.data;
+    const data = await fn(); cache.set(key, { at: Date.now(), data }); return data;
+  }
+  const clear = () => { cache.clear(); tok = null; };
+  return { cfg, token, req, listAll, cached, clear };
+})();
+const azSub = id => (String(id).match(/\/subscriptions\/([^/]+)/i) || [])[1];
+const azRg = id => (String(id).match(/\/resourceGroups\/([^/]+)/i) || [])[1];
+const azVer = `api-version=${AZ_API}`;
+
+// 연결 정보 (관리자)
+app.get('/api/azure/settings', authMiddleware, requireAdmin, async (req, res) => {
+  const row = await getSetting('azure_fw');
+  let c = {}; try { c = row?.v ? JSON.parse(row.v) : {}; } catch (e) {}
+  res.json({ tenant_id: c.tenant_id || '', client_id: c.client_id || '', has_secret: !!c.secret, updated_at: row?.updated_at, updated_by: row?.updated_by });
+});
+app.put('/api/azure/settings', authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    const row = await getSetting('azure_fw');
+    let c = {}; try { c = row?.v ? JSON.parse(row.v) : {}; } catch (e) {}
+    c.tenant_id = s(req.body?.tenant_id); c.client_id = s(req.body?.client_id);
+    if (req.body?.secret_clear) delete c.secret; else if (s(req.body?.secret)) c.secret = encryptText(s(req.body.secret));
+    await setSetting('azure_fw', JSON.stringify(c), req.user?.name || req.user?.username);
+    azure.clear();
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/azure/test', authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    azure.clear();
+    const subs = await azure.listAll('/subscriptions?api-version=2022-12-01');
+    res.json({ ok: true, subscriptions: subs.map(x => ({ id: x.subscriptionId, name: x.displayName, state: x.state })) });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// 방화벽 정책 목록 (권한 있는 모든 구독)
+app.get('/api/azure/policies', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    if (req.query.refresh) azure.clear();
+    const list = await azure.cached('policies', 600e3, async () => {
+      const subs = await azure.listAll('/subscriptions?api-version=2022-12-01');
+      const out = [];
+      for (const sub of subs) {
+        try {
+          for (const p of await azure.listAll(`/subscriptions/${sub.subscriptionId}/providers/Microsoft.Network/firewallPolicies?${azVer}`))
+            out.push({ id: p.id, name: p.name, resource_group: azRg(p.id), location: p.location, subscription: sub.displayName, subscription_id: sub.subscriptionId, sku: p.properties?.sku?.tier || '' });
+        } catch (e) { out.push({ error: `${sub.displayName}: ${e.message}` }); }
+      }
+      return out;
+    });
+    res.json(list);
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// 규칙 컬렉션 그룹·컬렉션 (선택한 정책)
+function azSummarizeRcg(g) {
+  return {
+    name: g.name, priority: g.properties?.priority, state: g.properties?.provisioningState,
+    collections: (g.properties?.ruleCollections || []).map(c => {
+      const types = [...new Set((c.rules || []).map(r => r.ruleType))];
+      return {
+        name: c.name, priority: c.priority, kind: c.ruleCollectionType === 'FirewallPolicyNatRuleCollection' ? 'nat' : 'filter',
+        action: c.action?.type || '', rule_count: (c.rules || []).length,
+        rule_type: types.length === 1 ? (types[0] === 'ApplicationRule' ? 'application' : types[0] === 'NetworkRule' ? 'network' : types[0]) : types.length ? 'mixed' : '',
+        rule_names: (c.rules || []).map(r => r.name),
+      };
+    }).sort((a, b) => (a.priority || 0) - (b.priority || 0)),
+  };
+}
+app.get('/api/azure/rcgs', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const pid = s(req.query.policy); if (!/\/firewallPolicies\//i.test(pid)) return res.status(400).json({ error: '정책을 선택하세요' });
+    if (req.query.refresh) azure.clear();
+    const list = await azure.cached('rcg:' + pid, 120e3, async () => (await azure.listAll(`${pid}/ruleCollectionGroups?${azVer}`)).map(azSummarizeRcg).sort((a, b) => (a.priority || 0) - (b.priority || 0)));
+    res.json(list);
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+// IP 그룹 (정책과 같은 구독)
+app.get('/api/azure/ipgroups', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const sub = azSub(req.query.policy); if (!sub) return res.status(400).json({ error: '정책을 선택하세요' });
+    const list = await azure.cached('ipg:' + sub, 600e3, async () => (await azure.listAll(`/subscriptions/${sub}/providers/Microsoft.Network/ipGroups?${azVer}`))
+      .map(g => ({ id: g.id, name: g.name, resource_group: azRg(g.id), count: (g.properties?.ipAddresses || []).length, sample: (g.properties?.ipAddresses || []).slice(0, 5) })));
+    res.json(list);
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+// 서비스 태그 (정책 위치 기준)
+app.get('/api/azure/servicetags', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const sub = azSub(req.query.policy), loc = s(req.query.location) || 'koreacentral';
+    if (!sub) return res.status(400).json({ error: '정책을 선택하세요' });
+    const list = await azure.cached('tags:' + sub + loc, 86400e3, async () => {
+      const j = await azure.req('GET', `/subscriptions/${sub}/providers/Microsoft.Network/locations/${loc}/serviceTags?${azVer}`);
+      return [...new Set((j?.values || []).map(v => v.name))].sort();
+    });
+    res.json(list);
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// ── 대기열 ──
+const AZ_PORT_RE = /^(\*|\d{1,5}(-\d{1,5})?)$/;
+function azSplit(v) { return (Array.isArray(v) ? v : String(v || '').split(/[\s,;]+/)).map(x => String(x).trim()).filter(Boolean); }
+// 화면 입력 → Azure 규칙 JSON (검증 포함)
+function azBuildRule(type, f) {
+  const err = m => { const e = new Error(m); e.status = 400; throw e; };
+  const name = s(f.name); if (!name) err('이름을 입력하세요');
+  if (!/^[A-Za-z0-9][\w.\-]{0,79}$/.test(name)) err('이름은 영문/숫자로 시작하고 영문·숫자·_ . - 만 쓸 수 있습니다 (최대 80자)');
+  const srcIp = f.source_type === 'ipgroup' ? [] : azSplit(f.source);
+  const srcGrp = f.source_type === 'ipgroup' ? azSplit(f.source_ipgroups) : [];
+  if (!srcIp.length && !srcGrp.length) err('원본을 입력하세요');
+  const base = { name, description: s(f.description) || undefined, sourceAddresses: srcIp, sourceIpGroups: srcGrp };
+  if (type === 'network') {
+    const protocols = azSplit(f.protocols).map(p => ({ tcp: 'TCP', udp: 'UDP', icmp: 'ICMP', any: 'Any' })[p.toLowerCase()]).filter(Boolean);
+    if (!protocols.length) err('프로토콜을 선택하세요');
+    const ports = azSplit(f.ports); if (!ports.length) err('포트를 입력하세요 (전체는 *)');
+    const bad = ports.find(p => !AZ_PORT_RE.test(p)); if (bad) err(`포트 형식 오류: ${bad} (예: 80, 8000-9000, *)`);
+    const dt = f.dest_type || 'ip', dv = azSplit(dt === 'ipgroup' ? f.dest_ipgroups : f.dest);
+    if (!dv.length) err('대상을 입력하세요');
+    return { ruleType: 'NetworkRule', ...base, ipProtocols: protocols, destinationPorts: ports,
+      destinationAddresses: dt === 'ip' || dt === 'servicetag' ? dv : [], destinationIpGroups: dt === 'ipgroup' ? dv : [], destinationFqdns: dt === 'fqdn' ? dv : [] };
+  }
+  if (type === 'application') {
+    const protocols = azSplit(f.app_protocols).map(x => { const m = x.match(/^(https?|mssql):?(\d{1,5})?$/i); if (!m) err(`프로토콜 형식 오류: ${x} (예: Https:443, Http:80)`);
+      const t = m[1].toLowerCase(); return { protocolType: t === 'http' ? 'Http' : t === 'https' ? 'Https' : 'Mssql', port: +(m[2] || (t === 'http' ? 80 : t === 'https' ? 443 : 1433)) }; });
+    if (!protocols.length) err('프로토콜을 입력하세요 (예: Https:443)');
+    const dt = f.dest_type || 'fqdn', dv = azSplit(f.dest);
+    if (!dv.length) err('대상을 입력하세요');
+    return { ruleType: 'ApplicationRule', ...base, protocols,
+      targetFqdns: dt === 'fqdn' ? dv : [], targetUrls: dt === 'url' ? dv : [], fqdnTags: dt === 'fqdntag' ? dv : [], webCategories: dt === 'webcategory' ? dv : [],
+      terminateTLS: !!f.terminate_tls };
+  }
+  err('규칙 종류가 올바르지 않습니다');
+}
+const azRow = r => ({ ...r, rule: (() => { try { return JSON.parse(r.rule); } catch (e) { return null; } })() });
+app.get('/api/azure/queue', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const st = s(req.query.status);
+    const where = st === 'open' ? "WHERE status IN ('pending','waiting','applying','failed','unknown')" : st === 'done' ? "WHERE status IN ('done','canceled')" : '';
+    const rows = (await queryAll(`SELECT * FROM azure_fw_queue ${where} ORDER BY id DESC LIMIT 500`)).map(azRow);
+    res.json({ rows, job: azJob.public() });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/azure/queue', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (!s(b.policy_id) || !s(b.rcg_name) || !s(b.collection_name)) return res.status(400).json({ error: '정책·규칙 컬렉션 그룹·규칙 컬렉션을 선택하세요' });
+    const rule = azBuildRule(b.rule_type, b.form || {});
+    const dup = await queryOne("SELECT id FROM azure_fw_queue WHERE policy_id=? AND rcg_name=? AND collection_name=? AND rule_name=? AND status IN ('pending','waiting','applying','failed','unknown')", [b.policy_id, b.rcg_name, b.collection_name, rule.name]);
+    if (dup) return res.status(400).json({ error: `대기열에 같은 이름(${rule.name})의 규칙이 이미 있습니다` });
+    const r = await dbRun('INSERT INTO azure_fw_queue (policy_id, policy_name, rcg_name, collection_name, rule_type, rule_name, rule, created_by) VALUES (?,?,?,?,?,?,?,?)',
+      [s(b.policy_id), s(b.policy_name), s(b.rcg_name), s(b.collection_name), b.rule_type, rule.name, JSON.stringify(rule), req.user?.name || req.user?.username]);
+    res.json({ id: r.insertId, rule });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.put('/api/azure/queue/:id', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const cur = await queryOne('SELECT * FROM azure_fw_queue WHERE id=?', [req.params.id]);
+    if (!cur) return res.status(404).json({ error: '없음' });
+    if (!['pending', 'failed', 'unknown'].includes(cur.status)) return res.status(400).json({ error: '적용 중이거나 끝난 항목은 수정할 수 없습니다' });
+    const b = req.body || {};
+    const rule = azBuildRule(b.rule_type || cur.rule_type, b.form || {});
+    await dbRun("UPDATE azure_fw_queue SET rcg_name=?, collection_name=?, rule_type=?, rule_name=?, rule=?, status='pending', error=NULL WHERE id=?",
+      [s(b.rcg_name) || cur.rcg_name, s(b.collection_name) || cur.collection_name, b.rule_type || cur.rule_type, rule.name, JSON.stringify(rule), cur.id]);
+    res.json({ success: true });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.post('/api/azure/queue/delete', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const ids = (req.body?.ids || []).map(x => parseInt(x, 10)).filter(Number.isInteger);
+    if (!ids.length) return res.json({ deleted: 0 });
+    const r = await dbRun(`DELETE FROM azure_fw_queue WHERE id IN (${ids.map(() => '?').join(',')}) AND status NOT IN ('waiting','applying')`, ids);
+    res.json({ deleted: r.affectedRows });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── 적용 작업 (한 번에 하나, 서버에서 순서대로 실행) ──
+const azJob = (() => {
+  let cur = null;   // { id, mode, by, started, step, total, done, message, cancel }
+  const pub = () => cur && { id: cur.id, mode: cur.mode, by: cur.by, started: cur.started, step: cur.step, total: cur.total, message: cur.message, cancel: cur.cancel, finished: cur.finished };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function waitAsync(res, label) {
+    // Azure-AsyncOperation(또는 Location) 헤더 폴링 → Succeeded/Failed
+    const url = res.headers.get('azure-asyncoperation') || res.headers.get('location');
+    const t0 = Date.now();
+    while (Date.now() - t0 < 40 * 60e3) {
+      const sec = Math.round((Date.now() - t0) / 1000);
+      cur.message = `${label} — Azure 적용 중 (${Math.floor(sec / 60)}분 ${sec % 60}초)`;
+      if (!url) return;   // 동기 완료
+      const r = await azure.req('GET', url, { raw: true });
+      const st = r.json?.status || r.json?.properties?.provisioningState;
+      if (r.status === 200 && (!st || /succeeded/i.test(st))) return;
+      if (/failed|canceled/i.test(st || '')) throw new Error(r.json?.error?.message || `Azure 작업 ${st}`);
+      await sleep(+(r.headers.get('retry-after') || 10) * 1000 > 30000 ? 30000 : Math.max(5000, +(r.headers.get('retry-after') || 10) * 1000));
+    }
+    throw new Error('40분이 지나도 Azure 적용이 끝나지 않음 — 포털에서 확인하세요');
+  }
+  // 한 RCG에 항목들을 한 번에 저장
+  async function applyGroup(items) {
+    const { policy_id, rcg_name } = items[0];
+    const label = `${items[0].policy_name || ''} / ${rcg_name}${items.length > 1 ? ` (${items.length}개 묶음)` : ` · ${items[0].rule_name}`}`;
+    const ids = items.map(x => x.id);
+    await dbRun(`UPDATE azure_fw_queue SET status='applying', error=NULL WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      cur.message = `${label} — 현재 규칙 읽는 중`;
+      const url = `${policy_id}/ruleCollectionGroups/${encodeURIComponent(rcg_name)}?${azVer}`;
+      const g = await azure.req('GET', url, { raw: true });
+      if (g.status !== 200) throw new Error(`규칙 컬렉션 그룹 조회 실패 (${g.status}): ${g.json?.error?.message || ''}`);
+      const rcg = g.json, cols = rcg.properties?.ruleCollections || [];
+      const skipped = [];
+      for (const it of items) {
+        const col = cols.find(c => c.name === it.collection_name);
+        if (!col) { skipped.push([it, `규칙 컬렉션 '${it.collection_name}'이(가) 없습니다`]); continue; }
+        if (col.ruleCollectionType === 'FirewallPolicyNatRuleCollection') { skipped.push([it, 'DNAT 컬렉션에는 넣을 수 없습니다']); continue; }
+        const rule = JSON.parse(it.rule), want = rule.ruleType;
+        const has = (col.rules || []).find(r => r.ruleType && r.ruleType !== want);
+        if (has) { skipped.push([it, `이 컬렉션은 ${has.ruleType === 'ApplicationRule' ? '애플리케이션' : '네트워크'} 규칙 컬렉션입니다`]); continue; }
+        if ((col.rules || []).some(r => r.name === rule.name)) { skipped.push([it, `같은 이름의 규칙(${rule.name})이 이미 있습니다`]); continue; }
+        (col.rules ||= []).push(rule);
+      }
+      for (const [it, msg] of skipped) await dbRun("UPDATE azure_fw_queue SET status='failed', error=? WHERE id=?", [msg, it.id]);
+      const ok = items.filter(it => !skipped.some(([x]) => x === it));
+      if (!ok.length) return;
+      cur.message = `${label} — 저장 요청 중`;
+      const body = { properties: { priority: rcg.properties.priority, ruleCollections: cols } };
+      const p = await azure.req('PUT', url, { body, raw: true, headers: rcg.etag ? { 'If-Match': rcg.etag } : {} });
+      if (p.status === 412 && attempt < 3) { cur.message = `${label} — 다른 곳에서 변경됨, 다시 읽어서 재시도`; continue; }
+      if ([409, 429].includes(p.status) && attempt < 3) { cur.message = `${label} — 다른 작업 진행 중(${p.status}), 30초 후 재시도`; await sleep(30000); continue; }
+      if (p.status >= 300) throw new Error(`저장 실패 (${p.status}): ${p.json?.error?.message || p.json?.error?.code || ''}`);
+      const okIds = ok.map(x => x.id);
+      await dbRun(`UPDATE azure_fw_queue SET status='waiting' WHERE id IN (${okIds.map(() => '?').join(',')})`, okIds);
+      await waitAsync(p, label);
+      await dbRun(`UPDATE azure_fw_queue SET status='done', error=NULL, applied_at=NOW(), applied_by=? WHERE id IN (${okIds.map(() => '?').join(',')})`, [cur.by, ...okIds]);
+      return;
+    }
+  }
+  async function run(rows, mode) {
+    try {
+      // 묶음: 정책+RCG별 1회 저장 / 하나씩: 항목마다 1회 저장
+      const groups = [];
+      if (mode === 'batch') {
+        const m = new Map();
+        for (const r of rows) { const k = r.policy_id + '|' + r.rcg_name; if (!m.has(k)) { m.set(k, []); groups.push(m.get(k)); } m.get(k).push(r); }
+      } else rows.forEach(r => groups.push([r]));
+      cur.total = groups.length;
+      for (let i = 0; i < groups.length; i++) {
+        if (cur.cancel) { const ids = groups.slice(i).flat().map(x => x.id); await dbRun(`UPDATE azure_fw_queue SET status='pending', error='적용 중지로 보류됨' WHERE id IN (${ids.map(() => '?').join(',')})`, ids); break; }
+        cur.step = i + 1;
+        try { await applyGroup(groups[i]); }
+        catch (e) {
+          const ids = groups[i].map(x => x.id);
+          await dbRun(`UPDATE azure_fw_queue SET status='failed', error=? WHERE id IN (${ids.map(() => '?').join(',')}) AND status IN ('applying','waiting')`, [e.message.slice(0, 1000), ...ids]);
+        }
+        azure.clear();
+      }
+      cur.message = cur.cancel ? '중지됨' : '완료';
+    } catch (e) { cur.message = '오류: ' + e.message; }
+    finally { cur.finished = new Date().toISOString(); setTimeout(() => { if (cur?.finished) cur = null; }, 10 * 60e3); }
+  }
+  return {
+    public: pub,
+    running: () => cur && !cur.finished,
+    start(rows, mode, by) {
+      cur = { id: Date.now().toString(36), mode, by, started: new Date().toISOString(), step: 0, total: 0, message: '시작', cancel: false, finished: null };
+      run(rows, mode);
+      return pub();
+    },
+    stop() { if (cur && !cur.finished) cur.cancel = true; },
+  };
+})();
+app.post('/api/azure/apply', authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    if (azJob.running()) return res.status(409).json({ error: '이미 적용 작업이 진행 중입니다' });
+    const ids = (req.body?.ids || []).map(x => parseInt(x, 10)).filter(Number.isInteger);
+    const mode = req.body?.mode === 'single' ? 'single' : 'batch';
+    if (!ids.length) return res.status(400).json({ error: '적용할 항목을 선택하세요' });
+    const rows = await queryAll(`SELECT * FROM azure_fw_queue WHERE id IN (${ids.map(() => '?').join(',')}) AND status IN ('pending','failed','unknown') ORDER BY id`, ids);
+    if (!rows.length) return res.status(400).json({ error: '적용할 수 있는 항목이 없습니다 (대기·실패 상태만 적용 가능)' });
+    await azure.token();   // 연결 정보 먼저 확인
+    res.json({ job: azJob.start(rows, mode, req.user?.name || req.user?.username), count: rows.length });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/azure/apply/stop', authMiddleware, requireAdmin, (req, res) => { azJob.stop(); res.json({ success: true }); });
 
 // ── 그룹웨어 수집 계정 설정 API ──────────────────────────────
 // 비밀번호는 AES-256-GCM으로 암호화해서 저장 (키: GW_CRED_KEY 또는 JWT_SECRET)
@@ -702,6 +1060,107 @@ const bluemax = (() => {
   return { call, cached, forget, loadDev };
 })();
 
+
+// ── SNMP 조회 (L3 스위치·라우터: 인터페이스 대역, 라우팅 테이블) ────────────
+const SNMP_PROTO = { 1: 'other', 2: 'local', 3: 'static', 4: 'icmp', 5: 'egp', 8: 'RIP', 9: 'IS-IS', 11: 'IGRP', 13: 'OSPF', 14: 'BGP', 16: 'EIGRP' };
+async function snmpConfig(dev) {
+  let opts = {}; try { opts = dev.api_opts ? JSON.parse(dev.api_opts) : {}; } catch (e) {}
+  if (opts.net_device_id) {   // '네트워크 장비' 탭에 등록된 장비 정보 사용 (v2c)
+    const nd = await queryOne('SELECT * FROM net_devices WHERE id=?', [opts.net_device_id]);
+    if (!nd) throw new Error('연결된 네트워크 장비를 찾을 수 없습니다');
+    return { host: nd.ip, port: nd.snmp_port || 161, version: '2c', community: nd.snmp_community, vrfs: opts.vrfs || '' };
+  }
+  let sec = {}; try { sec = dev.api_secret ? JSON.parse(decryptText(dev.api_secret)) : {}; } catch (e) {}
+  const host = opts.host || dev.mgmt_ip;
+  if (!host) throw new Error('SNMP 대상 IP가 없습니다 (관리 IP 또는 SNMP 주소)');
+  if (opts.version !== '3' && !sec.community) throw new Error('SNMP community가 등록되지 않았습니다');
+  return { host, port: opts.port || 161, version: opts.version || '2c', community: sec.community, user: dev.api_client_id,
+    level: opts.level || 'authPriv', auth_proto: opts.auth_proto || 'sha', auth_key: sec.auth_key, priv_proto: opts.priv_proto || 'aes', priv_key: sec.priv_key, vrfs: opts.vrfs || '' };
+}
+function snmpOpen(cfg, vrf) {
+  const base = { port: cfg.port, retries: 1, timeout: 5000, idBitsSize: 32 };
+  if (cfg.version === '3') {
+    const lv = { noAuthNoPriv: snmp.SecurityLevel.noAuthNoPriv, authNoPriv: snmp.SecurityLevel.authNoPriv, authPriv: snmp.SecurityLevel.authPriv }[cfg.level] ?? snmp.SecurityLevel.authPriv;
+    const user = { name: cfg.user, level: lv };
+    if (lv !== snmp.SecurityLevel.noAuthNoPriv) { user.authProtocol = snmp.AuthProtocols[cfg.auth_proto] ?? snmp.AuthProtocols.sha; user.authKey = cfg.auth_key; }
+    if (lv === snmp.SecurityLevel.authPriv) { user.privProtocol = snmp.PrivProtocols[cfg.priv_proto] ?? snmp.PrivProtocols.aes; user.privKey = cfg.priv_key; }
+    return snmp.createV3Session(cfg.host, user, { ...base, version: snmp.Version3, context: vrf || '' });
+  }
+  // Cisco: VRF별 조회는 community@vrf
+  return snmp.createSession(cfg.host, vrf ? `${cfg.community}@${vrf}` : cfg.community, { ...base, version: snmp.Version2c });
+}
+function snmpWalk(session, oid, limit = 20000) {
+  return new Promise((resolve, reject) => {
+    const out = [];
+    session.subtree(oid, 50, vbs => {
+      for (const vb of vbs) if (!snmp.isVarbindError(vb)) out.push(vb);
+      if (out.length >= limit) return true;   // 중단
+    }, err => err ? reject(err) : resolve(out));
+  });
+}
+function snmpGet(session, oids) {
+  return new Promise((resolve, reject) => session.get(oids, (err, vbs) => err ? reject(err) : resolve(vbs)));
+}
+const vbIp = v => Buffer.isBuffer(v) ? (v.length === 4 ? [...v].join('.') : v.toString()) : String(v);
+const vbStr = v => Buffer.isBuffer(v) ? v.toString('utf8').replace(/\0+$/, '') : String(v ?? '');
+const oidTail = (oid, base) => oid.slice(base.length + 1).split('.').map(Number);
+const snmpErr = e => (e && (e.name === 'RequestTimedOutError' || /timed out/i.test(e.message))) ? '응답 없음 (IP/포트, community/계정, 장비의 SNMP 허용 IP 확인)' : (e?.message || String(e));
+
+async function snmpCollect(cfg, vrf) {
+  const ss = snmpOpen(cfg, vrf), out = { interfaces: [], routes: [], errors: [] };
+  const tag = vrf ? `[VRF ${vrf}] ` : '';
+  try {
+    // 인터페이스 이름/설명
+    const ifName = {}, ifAlias = {};
+    try {
+      for (const vb of await snmpWalk(ss, '1.3.6.1.2.1.31.1.1.1.1')) ifName[oidTail(vb.oid, '1.3.6.1.2.1.31.1.1.1.1')[0]] = vbStr(vb.value);
+      if (!Object.keys(ifName).length) for (const vb of await snmpWalk(ss, '1.3.6.1.2.1.2.2.1.2')) ifName[oidTail(vb.oid, '1.3.6.1.2.1.2.2.1.2')[0]] = vbStr(vb.value);
+      for (const vb of await snmpWalk(ss, '1.3.6.1.2.1.31.1.1.1.18')) ifAlias[oidTail(vb.oid, '1.3.6.1.2.1.31.1.1.1.18')[0]] = vbStr(vb.value);
+    } catch (e) { if (/timed out/i.test(e.message) || e.name === 'RequestTimedOutError') throw e; out.errors.push(tag + '인터페이스 이름: ' + snmpErr(e)); }
+    // 인터페이스 IP (ipAdEntTable)
+    try {
+      const idx = {}, mask = {};
+      for (const vb of await snmpWalk(ss, '1.3.6.1.2.1.4.20.1.2')) idx[oidTail(vb.oid, '1.3.6.1.2.1.4.20.1.2').join('.')] = vb.value;
+      for (const vb of await snmpWalk(ss, '1.3.6.1.2.1.4.20.1.3')) mask[oidTail(vb.oid, '1.3.6.1.2.1.4.20.1.3').join('.')] = vbIp(vb.value);
+      for (const ip of Object.keys(idx)) {
+        const bits = maskBits(mask[ip]); if (bits == null || /^127\./.test(ip)) continue;
+        out.interfaces.push({ cidr: netOf(ip, bits), ip, ifc: ifName[idx[ip]] || `ifIndex ${idx[ip]}`, desc: ifAlias[idx[ip]] || '', zone: vrf || '' });
+      }
+    } catch (e) { out.errors.push(tag + '인터페이스 IP: ' + snmpErr(e)); }
+    // 라우팅: ipCidrRouteTable → inetCidrRouteTable → ipRouteTable 순서로 시도
+    const routes = [];
+    try {
+      const B = '1.3.6.1.2.1.4.24.4.1', ifx = {};
+      for (const vb of await snmpWalk(ss, B + '.5')) ifx[oidTail(vb.oid, B + '.5').join('.')] = vb.value;
+      for (const vb of await snmpWalk(ss, B + '.7')) {
+        const k = oidTail(vb.oid, B + '.7'); if (k.length < 13) continue;
+        routes.push({ dest: k.slice(0, 4).join('.'), bits: maskBits(k.slice(4, 8).join('.')), gw: k.slice(9, 13).join('.'), proto: vb.value, ifIndex: ifx[k.join('.')] });
+      }
+    } catch (e) {}
+    if (!routes.length) try {
+      const B = '1.3.6.1.2.1.4.24.7.1', ifx = {};
+      const parse = k => {   // destType, len, dest.., pfxLen, policyLen, policy.., nhType, nhLen, nh..
+        if (k[0] !== 1 || k[1] !== 4) return null;
+        const dest = k.slice(2, 6).join('.'), bits = k[6], pl = k[7], rest = k.slice(8 + pl);
+        const gw = rest[0] === 1 && rest[1] === 4 ? rest.slice(2, 6).join('.') : '0.0.0.0';
+        return { dest, bits, gw };
+      };
+      for (const vb of await snmpWalk(ss, B + '.7')) ifx[oidTail(vb.oid, B + '.7').join('.')] = vb.value;
+      for (const vb of await snmpWalk(ss, B + '.9')) { const k = oidTail(vb.oid, B + '.9'), r = parse(k); if (r) routes.push({ ...r, proto: vb.value, ifIndex: ifx[k.join('.')] }); }
+    } catch (e) {}
+    if (!routes.length) try {
+      const B = '1.3.6.1.2.1.4.21.1', col = {};
+      for (const c of [2, 7, 9, 11]) { col[c] = {}; for (const vb of await snmpWalk(ss, `${B}.${c}`)) col[c][oidTail(vb.oid, `${B}.${c}`).join('.')] = vb.value; }
+      for (const dest of Object.keys(col[11])) routes.push({ dest, bits: maskBits(vbIp(col[11][dest])), gw: vbIp(col[7][dest] ?? '0.0.0.0'), proto: col[9][dest], ifIndex: col[2][dest] });
+    } catch (e) { out.errors.push(tag + '라우팅: ' + snmpErr(e)); }
+    for (const r of routes) {
+      if (r.bits == null || r.bits === 0) continue;   // 기본 경로 제외
+      out.routes.push({ cidr: netOf(r.dest, r.bits), proto: SNMP_PROTO[r.proto] || String(r.proto ?? ''), gw: r.gw === '0.0.0.0' ? '' : r.gw, ifc: ifName[r.ifIndex] || (r.ifIndex ? `ifIndex ${r.ifIndex}` : ''), vrf: vrf || '' });
+    }
+  } finally { try { ss.close(); } catch (e) {} }
+  return out;
+}
+
 const BM_ZONE = { 0: '없음', 1: '내부', 2: '외부', 3: 'DMZ', 4: 'HA', 5: 'Any' };
 const BM_PROTO = { 1: 'static', 2: 'direct', 3: 'RIP', 4: 'BGP', 5: 'OSPF', 6: 'RIPng', 7: 'OSPFv3', 8: 'RADVD' };
 const ipToN = ip => String(ip).split('.').reduce((a, b) => a * 256 + (+b), 0);
@@ -711,6 +1170,15 @@ const netOf = (ip, bits) => { const size = 2 ** (32 - bits); return nToIp(Math.f
 
 app.post('/api/fw-devices/:id/api-test', authMiddleware, requireWrite, async (req, res) => {
   try {
+    const d = await queryOne('SELECT * FROM fw_devices WHERE id=?', [req.params.id]);
+    if (d?.api_type === 'SNMP') {
+      const cfg = await snmpConfig(d), ss = snmpOpen(cfg);
+      try {
+        const vbs = await snmpGet(ss, ['1.3.6.1.2.1.1.5.0', '1.3.6.1.2.1.1.1.0']);
+        return res.json({ ok: true, sys_name: vbStr(vbs[0]?.value), sys_descr: vbStr(vbs[1]?.value).slice(0, 200), host: cfg.host });
+      } catch (e) { return res.status(400).json({ error: `${cfg.host}: ${snmpErr(e)}` }); }
+      finally { try { ss.close(); } catch (e) {} }
+    }
     bluemax.forget(req.params.id);
     const t = await bluemax.call(req.params.id, 'GET', '/co/current-time');
     res.json({ ok: true, current_time: t?.current_time || t });
@@ -722,6 +1190,21 @@ app.get('/api/fw-devices/:id/discover', authMiddleware, requireWrite, async (req
   const id = req.params.id, out = { interfaces: [], routes: [], objects: [], errors: [], raw: {} };
   const want = req.query.raw === '1';
   try {
+    const d0 = await queryOne('SELECT * FROM fw_devices WHERE id=?', [id]);
+    if (d0?.api_type === 'SNMP') {
+      const cfg = await snmpConfig(d0);
+      const vrfs = [''].concat(String(cfg.vrfs || '').split(/[\s,]+/).filter(Boolean));
+      for (const v of vrfs) {
+        try { const r = await snmpCollect(cfg, v); out.interfaces.push(...r.interfaces); out.routes.push(...r.routes); out.errors.push(...r.errors); }
+        catch (e) { out.errors.push(`${v ? '[VRF ' + v + '] ' : ''}${cfg.host}: ${snmpErr(e)}`); }
+      }
+      // 같은 대역 중복 제거 (VRF 여러 개에서 겹칠 수 있음)
+      const uniq = (arr, key) => { const seen = new Set(); return arr.filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
+      out.interfaces = uniq(out.interfaces, x => x.cidr + '|' + x.zone);
+      out.routes = uniq(out.routes, x => x.cidr + '|' + x.gw + '|' + x.vrf);
+      out.source = 'snmp';
+      return res.json(out);
+    }
     const dev = await bluemax.loadDev(id);
     // 1) 인터페이스 (하위 children 포함)
     try {
@@ -780,18 +1263,25 @@ app.get('/api/fw-devices/:id/discover', authMiddleware, requireWrite, async (req
 app.post('/api/fw-devices/:id/import-networks', authMiddleware, requireWrite, async (req, res) => {
   try {
     const items = Array.isArray(req.body?.items) ? req.body.items : [];
-    const rows = await queryAll('SELECT id, cidr, name FROM fw_networks WHERE fw_id=?', [req.params.id]);
+    const devIds = new Set((await queryAll('SELECT id FROM fw_devices')).map(r => r.id));
+    // 같은 대역은 한 장비에만: 이미 다른 장비에 있으면 선택한 장비로 옮김
+    const rows = await queryAll('SELECT id, cidr, name, fw_id FROM fw_networks');
     const have = new Map(rows.map(r => [r.cidr.trim(), r]));
-    let added = 0, renamed = 0;
+    let added = 0, renamed = 0, moved = 0;
     for (const it of items) {
       const cidr = s(it.cidr); if (!cidr) continue;
+      const target = devIds.has(parseInt(it.fw_id, 10)) ? parseInt(it.fw_id, 10) : parseInt(req.params.id, 10);
       const ex = have.get(cidr);
-      // 이미 있는 대역: 선택한 이름(예: 주소 객체 이름)으로 바꿔 별칭으로 쓰이게 함
-      if (ex) { if (s(it.name) && s(it.name) !== ex.name) { await dbRun('UPDATE fw_networks SET name=? WHERE id=?', [s(it.name), ex.id]); renamed++; } continue; }
-      const ins = await dbRun('INSERT INTO fw_networks (cidr, name, fw_id, memo) VALUES (?,?,?,?)', [cidr, s(it.name), req.params.id, s(it.memo)]);
-      have.set(cidr, { id: ins.insertId, cidr, name: s(it.name) }); added++;
+      if (ex) {
+        if (ex.fw_id !== target) { await dbRun('UPDATE fw_networks SET fw_id=? WHERE id=?', [target, ex.id]); ex.fw_id = target; moved++; }
+        // 주소 객체에서 가져온 경우: 이름을 별칭으로 덮어씀
+        if (it.rename && s(it.name) && s(it.name) !== ex.name) { await dbRun('UPDATE fw_networks SET name=? WHERE id=?', [s(it.name), ex.id]); ex.name = s(it.name); renamed++; }
+        continue;
+      }
+      const ins = await dbRun('INSERT INTO fw_networks (cidr, name, fw_id, memo) VALUES (?,?,?,?)', [cidr, s(it.name), target, s(it.memo)]);
+      have.set(cidr, { id: ins.insertId, cidr, name: s(it.name), fw_id: target }); added++;
     }
-    res.json({ added, renamed });
+    res.json({ added, renamed, moved });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -2844,6 +3334,7 @@ const BACKUP_TABLES = [
   'floorplans', 'cables',                        // 선번 관리 (도면·핀)
   'gw_inbox', 'gw_doc_status', 'app_settings',   // GW 접수함, 결재 상태, 설정(그룹웨어 수집 계정 등)
   'fw_devices', 'fw_networks',                   // 방화벽 구성 (방화벽 장비, 대역)
+  'azure_fw_queue',                              // Azure 방화벽 정책 대기열
 ];
 
 app.get('/api/backup/export', authMiddleware, requireAdmin, async (req, res) => {
