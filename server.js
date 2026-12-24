@@ -639,7 +639,7 @@ const azure = (() => {
   async function cfg() {
     const row = await getSetting('azure_fw');
     let c = {}; try { c = row?.v ? JSON.parse(row.v) : {}; } catch (e) {}
-    if (!c.tenant_id || !c.client_id || !c.secret) throw new Error('Azure 연결 정보가 등록되지 않았습니다 (설정 → Azure 연결)');
+    if (!c.tenant_id || !c.client_id || !c.secret) throw new Error('Azure 연결 정보가 저장되지 않았습니다 — Azure 정책 탭의 🔑 Azure 연결에서 테넌트 ID·클라이언트 ID·클라이언트 암호를 모두 넣고 저장하세요');
     return { ...c, secret: decryptText(c.secret) };
   }
   async function token() {
@@ -870,7 +870,7 @@ function azSplit(v) { return (Array.isArray(v) ? v : String(v || '').split(/[\s,
 function azBuildRule(type, f) {
   const err = m => { const e = new Error(m); e.status = 400; throw e; };
   const name = s(f.name); if (!name) err('이름을 입력하세요');
-  if (!/^[A-Za-z0-9][\w.\-]{0,79}$/.test(name)) err('이름은 영문/숫자로 시작하고 영문·숫자·_ . - 만 쓸 수 있습니다 (최대 80자)');
+  if (name.length > 200) err('이름이 너무 깁니다 (200자 이하)');   // 허용 문자는 Azure가 판단
   const srcIp = f.source_type === 'ipgroup' ? [] : azSplit(f.source);
   const srcGrp = f.source_type === 'ipgroup' ? azSplit(f.source_ipgroups) : [];
   if (!srcIp.length && !srcGrp.length) err('원본을 입력하세요');
@@ -946,21 +946,41 @@ const azJob = (() => {
   let cur = null;   // { id, mode, by, started, step, total, done, message, cancel }
   const pub = () => cur && { id: cur.id, mode: cur.mode, by: cur.by, started: cur.started, step: cur.step, total: cur.total, message: cur.message, cancel: cur.cancel, finished: cur.finished };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  async function waitAsync(res, label) {
-    // Azure-AsyncOperation(또는 Location) 헤더 폴링 → Succeeded/Failed
+  // 규칙 컬렉션 그룹을 다시 읽어 확인: 프로비저닝 상태 + 넣은 규칙이 실제로 있는지
+  async function verifyRcg(items) {
+    const { policy_id, rcg_name } = items[0];
+    const g = await azure.req('GET', `${policy_id}/ruleCollectionGroups/${encodeURIComponent(rcg_name)}?${azVer}`, { raw: true });
+    if (g.status !== 200) return { state: '조회 실패 ' + g.status, present: [], missing: items };
+    const cols = g.json?.properties?.ruleCollections || [];
+    const has = it => (cols.find(c => c.name === it.collection_name)?.rules || []).some(r => r.name === it.rule_name);
+    return { state: g.json?.properties?.provisioningState || '', present: items.filter(has), missing: items.filter(it => !has(it)) };
+  }
+  // 저장 후 완료 대기: Azure 비동기 작업 상태와 실제 규칙 상태를 함께 확인
+  async function waitDone(res, label, items) {
     const url = res.headers.get('azure-asyncoperation') || res.headers.get('location');
-    const t0 = Date.now();
+    const t0 = Date.now(); let asyncDone = !url, asyncState = '';
     while (Date.now() - t0 < 40 * 60e3) {
       const sec = Math.round((Date.now() - t0) / 1000);
-      cur.message = `${label} — Azure 적용 중 (${Math.floor(sec / 60)}분 ${sec % 60}초)`;
-      if (!url) return;   // 동기 완료
-      const r = await azure.req('GET', url, { raw: true });
-      const st = r.json?.status || r.json?.properties?.provisioningState;
-      if (r.status === 200 && (!st || /succeeded/i.test(st))) return;
-      if (/failed|canceled/i.test(st || '')) throw new Error(r.json?.error?.message || `Azure 작업 ${st}`);
-      await sleep(+(r.headers.get('retry-after') || 10) * 1000 > 30000 ? 30000 : Math.max(5000, +(r.headers.get('retry-after') || 10) * 1000));
+      if (url && !asyncDone) {
+        let r = null;
+        try { r = await azure.req('GET', url, { raw: true }); } catch (e) { asyncState = '조회 오류'; }   // 일시 오류는 다음 회차에 재시도
+        if (r) {
+          const st = r.json?.status || r.json?.properties?.provisioningState || '';
+          asyncState = st;
+          if (/failed|canceled/i.test(st)) throw new Error(r.json?.error?.message || `Azure 작업 ${st}`);
+          if ((r.status === 200 && (!st || /succeeded/i.test(st))) || r.status === 204) asyncDone = true;
+        }
+      }
+      const v = await verifyRcg(items).catch(() => null);
+      const prov = v?.state || '';
+      cur.message = `${label} — Azure 적용 중 (${Math.floor(sec / 60)}분 ${sec % 60}초) · 작업 ${asyncDone ? '완료' : asyncState || '진행 중'} · 그룹 상태 ${prov || '?'}${v ? ` · 규칙 확인 ${v.present.length}/${items.length}` : ''}`;
+      if (/failed/i.test(prov)) throw new Error('규칙 컬렉션 그룹 프로비저닝 실패 (Failed) — 포털에서 확인하세요');
+      // 그룹이 Succeeded이고 넣은 규칙이 모두 보이면 완료 (비동기 작업 응답이 늦어도)
+      if (v && /succeeded/i.test(prov) && !v.missing.length) return { verified: true, asyncDone };
+      if (asyncDone && v && /succeeded/i.test(prov) && v.missing.length) throw new Error(`Azure는 완료라고 했지만 규칙이 보이지 않음: ${v.missing.map(x => x.rule_name).join(', ')}`);
+      await sleep(10000);
     }
-    throw new Error('40분이 지나도 Azure 적용이 끝나지 않음 — 포털에서 확인하세요');
+    throw new Error('40분이 지나도 Azure 적용이 끝나지 않음 — 포털에서 확인 후 [Azure에서 확인]을 누르세요');
   }
   // 한 RCG에 항목들을 한 번에 저장
   async function applyGroup(items) {
@@ -996,7 +1016,7 @@ const azJob = (() => {
       if (p.status >= 300) throw new Error(`저장 실패 (${p.status}): ${p.json?.error?.message || p.json?.error?.code || ''}`);
       const okIds = ok.map(x => x.id);
       await dbRun(`UPDATE azure_fw_queue SET status='waiting' WHERE id IN (${okIds.map(() => '?').join(',')})`, okIds);
-      await waitAsync(p, label);
+      await waitDone(p, label, ok);
       await dbRun(`UPDATE azure_fw_queue SET status='done', error=NULL, applied_at=NOW(), applied_by=? WHERE id IN (${okIds.map(() => '?').join(',')})`, [cur.by, ...okIds]);
       return;
     }
@@ -1025,7 +1045,7 @@ const azJob = (() => {
     finally { cur.finished = new Date().toISOString(); setTimeout(() => { if (cur?.finished) cur = null; }, 10 * 60e3); }
   }
   return {
-    public: pub,
+    public: pub, verifyRcg,
     running: () => cur && !cur.finished,
     start(rows, mode, by) {
       cur = { id: Date.now().toString(36), mode, by, started: new Date().toISOString(), step: 0, total: 0, message: '시작', cancel: false, finished: null };
@@ -1045,6 +1065,27 @@ app.post('/api/azure/apply', authMiddleware, requireAdmin, async (req, res) => {
     if (!rows.length) return res.status(400).json({ error: '적용할 수 있는 항목이 없습니다 (대기·실패 상태만 적용 가능)' });
     await azure.token();   // 연결 정보 먼저 확인
     res.json({ job: azJob.start(rows, mode, req.user?.name || req.user?.username), count: rows.length });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+// 'Azure 반영 중'·'확인 필요'·'실패' 항목을 Azure에서 직접 확인 (규칙이 있으면 완료 처리)
+app.post('/api/azure/queue/verify', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const ids = (req.body?.ids || []).map(x => parseInt(x, 10)).filter(Number.isInteger);
+    if (!ids.length) return res.status(400).json({ error: '확인할 항목을 선택하세요' });
+    const rows = await queryAll(`SELECT * FROM azure_fw_queue WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
+    if (azJob.running() && rows.some(r => ['applying', 'waiting'].includes(r.status))) return res.status(409).json({ error: '적용 작업이 진행 중인 항목은 끝난 뒤 확인하세요' });
+    const groups = new Map();
+    for (const r of rows) { const k = r.policy_id + '|' + r.rcg_name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    const out = [];
+    for (const items of groups.values()) {
+      const v = await azJob.verifyRcg(items);
+      for (const it of v.present) {
+        if (it.status !== 'done') await dbRun("UPDATE azure_fw_queue SET status='done', error=?, applied_at=COALESCE(applied_at, NOW()), applied_by=COALESCE(applied_by, ?) WHERE id=?", [/succeeded/i.test(v.state) ? null : `규칙 확인됨 (그룹 상태: ${v.state})`, req.user?.name || req.user?.username, it.id]);
+        out.push({ id: it.id, rule: it.rule_name, found: true, state: v.state });
+      }
+      for (const it of v.missing) out.push({ id: it.id, rule: it.rule_name, found: false, state: v.state });
+    }
+    res.json({ results: out });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.post('/api/azure/apply/stop', authMiddleware, requireAdmin, (req, res) => { azJob.stop(); res.json({ success: true }); });

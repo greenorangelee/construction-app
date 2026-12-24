@@ -544,6 +544,11 @@
     .az-rel { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:9px; white-space:nowrap; }
     .az-rel-same { background:#fee2e2; color:#b91c1c; } .az-rel-covered { background:#ffedd5; color:#c2410c; } .az-rel-covers { background:#fef3c7; color:#92400e; } .az-rel-partial { background:#fef9c3; color:#854d0e; }
     .az-ovb { cursor:pointer; border:none; }
+    .az-pill label { border:1.5px solid #e5e7eb; border-radius:8px; padding:6px 12px; background:#fff; }
+    .az-pill label:has(input:checked) { border-color:#0078d4; background:#eff6ff; color:#0b5cad; font-weight:600; }
+    .az-pill input { accent-color:#0078d4; }
+    .az-resolved { margin-top:8px; font-size:12px; line-height:1.6; padding:8px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; color:#334155; }
+    .az-resolved a { color:#0078d4; cursor:pointer; text-decoration:underline; margin-left:6px; white-space:nowrap; }
     .az-apply { display:flex; align-items:center; gap:8px; flex-wrap:wrap; border-top:1px solid #f3f4f6; margin-top:10px; padding-top:10px; }
     .sp-cards { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
     @media (max-width: 1000px) { .sp-cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
@@ -4487,14 +4492,20 @@
       <div class="sp-box az-blade">
         <div class="az-blade-title" id="azFormTitle">규칙 추가</div>
         <div class="az-help">대기열에 넣어 두었다가 한꺼번에 적용합니다.</div>
-        <label class="az-f"><span>규칙 컬렉션 그룹 <i>*</i></span>
-          <select id="azRcg" onchange="azRcgChanged()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%"><option value="">선택하지 않음</option></select></label>
-        <div class="az-tree">
-          <label class="az-f"><span>규칙 컬렉션 <i>*</i></span>
-            <select id="azCol" onchange="azColChanged()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%"><option value="">선택하지 않음</option></select></label>
+        <div class="az-f">규칙 종류
+          <div class="az-seg az-pill"><label><input type="radio" name="azType" value="network" checked onchange="azTypeChanged()" /> 네트워크</label><label><input type="radio" name="azType" value="application" onchange="azTypeChanged()" /> 애플리케이션</label></div>
         </div>
-        <div class="az-f" id="azTypeRow">규칙 종류
-          <div class="az-seg"><label><input type="radio" name="azType" value="network" checked onchange="azTypeChanged()" /> 네트워크</label><label><input type="radio" name="azType" value="application" onchange="azTypeChanged()" /> 애플리케이션</label></div>
+        <div class="az-f"><span>방향 <i>*</i></span>
+          <div class="az-seg az-pill" id="azDirRow"><label><input type="radio" name="azDir" value="inbound" onchange="azAutoResolve()" /> Inbound</label><label><input type="radio" name="azDir" value="outbound" onchange="azAutoResolve()" /> Outbound</label><label><input type="radio" name="azDir" value="azure-local" onchange="azAutoResolve()" /> Azure ↔ Azure</label></div>
+        </div>
+        <div id="azResolved" class="az-resolved"></div>
+        <div id="azManual" style="display:none">
+          <label class="az-f"><span>규칙 컬렉션 그룹 <i>*</i></span>
+          <select id="azRcg" onchange="azRcgChanged()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%"><option value="">선택하지 않음</option></select></label>
+          <div class="az-tree">
+            <label class="az-f"><span>규칙 컬렉션 <i>*</i></span>
+              <select id="azCol" onchange="azColChanged()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%"><option value="">선택하지 않음</option></select></label>
+          </div>
           <div id="azTypeNote" style="font-size:11px;color:#9ca3af;margin-top:3px"></div>
         </div>
         <label class="az-f"><span>이름 <i>*</i></span><input id="azName" placeholder="예) GWWEB_TO_SAP_443" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
@@ -4545,6 +4556,7 @@
               <option value="batch">묶어서 적용 — 규칙 컬렉션 그룹마다 1번 저장 (빠름)</option>
               <option value="single">하나씩 적용 — 규칙마다 차례대로 저장</option>
             </select>
+            <button class="btn btn-outline btn-sm" onclick="azVerify([...AZ.sel])" title="선택한 규칙이 Azure에 이미 들어가 있는지 확인">🔎 Azure에서 확인</button>
             <button class="btn btn-outline btn-sm" onclick="azDeleteSelected()">🗑 선택 삭제</button>
             <button class="btn btn-primary az-admin" onclick="azApply()">▶ 선택 항목 Azure에 적용</button>
           </span>
@@ -6841,6 +6853,14 @@ async function azSaveSettings() {
   } catch (e) { alert(e.message); }
 }
 async function azTest() {
+  // 입력한 값이 있으면 먼저 저장하고 테스트 (저장된 값으로 접속함)
+  const tn = document.getElementById('az-tenant').value.trim(), cl = document.getElementById('az-client').value.trim(), se = document.getElementById('az-secret').value;
+  if (tn || cl || se) {
+    if (!tn || !cl) { alert('테넌트 ID와 클라이언트(앱) ID를 모두 입력하세요'); return; }
+    if (!se && !document.getElementById('az-secret').placeholder) { alert('클라이언트 암호(값)를 입력하세요'); return; }
+    try { await api('PUT', '/api/azure/settings', { tenant_id: tn, client_id: cl, secret: se }); document.getElementById('az-secret').value = ''; document.getElementById('az-secret').placeholder = '등록됨 (바꿀 때만 입력)'; }
+    catch (e) { alert('저장 실패: ' + e.message); return; }
+  }
   showToast('Azure 연결 확인 중…');
   try { const r = await api('POST', '/api/azure/test'); alert(`✅ Azure 연결 성공\n접근 가능한 구독 ${r.subscriptions.length}개\n` + r.subscriptions.map(s => `· ${s.name} (${s.state})`).join('\n')); }
   catch (e) { alert('❌ Azure 연결 실패\n' + e.message + '\n\n확인할 것: 테넌트/클라이언트 ID·암호, 앱의 구독/리소스 그룹 권한, 서버에서 login.microsoftonline.com · management.azure.com 접속'); }
@@ -6887,6 +6907,7 @@ function azFillRcg(keep) {
   sel.innerHTML = '<option value="">선택하지 않음</option>' + AZ.rcgs.map(g => `<option value="${azEsc(g.name)}">${azEsc(g.name)} (우선순위 ${g.priority ?? '-'})</option>`).join('');
   sel.value = AZ.rcgs.some(g => g.name === cur) ? cur : '';
   azRcgChanged();
+  azAutoResolve();
 }
 function azRcgChanged(keepCol) {
   const g = AZ.rcgs.find(x => x.name === document.getElementById('azRcg').value);
@@ -6900,8 +6921,44 @@ function azCurCol() {
   const g = AZ.rcgs.find(x => x.name === document.getElementById('azRcg').value);
   return (g?.collections || []).find(c => c.name === document.getElementById('azCol').value) || null;
 }
+// 규칙 종류 + 방향 → 규칙 컬렉션 자동 선택 (ksm-network-rule-collection-inbound 등)
+const AZ_DIR_LABEL = { inbound: 'Inbound', outbound: 'Outbound', 'azure-local': 'Azure ↔ Azure' };
+const azDir = () => document.querySelector('input[name=azDir]:checked')?.value || '';
+function azFindCollection(type, dir) {
+  const want = `ksm-${type}-rule-collection-${dir}`, all = [];
+  for (const g of AZ.rcgs) for (const c of g.collections || []) if (c.kind === 'filter') all.push({ g, c });
+  const lc = s => String(s || '').toLowerCase();
+  // 1) 정확한 이름  2) 이름이 -방향으로 끝나고 규칙 종류가 맞거나 빈 컬렉션
+  return all.find(x => lc(x.c.name) === want)
+    || all.find(x => lc(x.c.name).endsWith('-' + dir) && (x.c.rule_type === type || !x.c.rule_type) && (lc(x.g.name).includes(type === 'network' ? 'network' : 'app') || lc(x.c.name).includes(type === 'network' ? 'network' : 'app')))
+    || null;
+}
+let azResolving = false;
+function azAutoResolve() {
+  if (AZ.manual || azResolving) return;
+  const box = document.getElementById('azResolved'), type = azType(), dir = azDir();
+  if (!dir) { box.innerHTML = '방향을 고르면 규칙 컬렉션이 자동으로 선택됩니다.' + (AZ.rcgs.length ? '<a onclick="azSetManual(true)">직접 선택</a>' : ''); document.getElementById('azRcg').value = ''; azRcgChanged(); return; }
+  if (!AZ.rcgs.length) { box.innerHTML = '정책을 먼저 선택하세요'; return; }
+  const hit = azFindCollection(type, dir);
+  azResolving = true;
+  try {
+    if (hit) { document.getElementById('azRcg').value = hit.g.name; azRcgChanged(hit.c.name); }
+    else { document.getElementById('azRcg').value = ''; azRcgChanged(); }
+  } finally { azResolving = false; }
+  box.innerHTML = hit
+    ? `<b>${azEsc(hit.g.name)}</b> › <b>${azEsc(hit.c.name)}</b><br><span style="color:#64748b">${hit.c.action === 'Deny' ? '<b style="color:#b91c1c">⚠️ 거부(Deny)</b>' : '허용'} · 규칙 ${hit.c.rule_count}개 · 우선순위 ${hit.c.priority}</span><a onclick="azSetManual(true)">직접 선택</a>`
+    : `<span style="color:#b91c1c">⚠️ ${azEsc(`ksm-${type}-rule-collection-${dir}`)} 컬렉션을 찾지 못했습니다</span><a onclick="azSetManual(true)">직접 선택</a>`;
+}
+function azSetManual(on) {
+  AZ.manual = on;
+  document.getElementById('azManual').style.display = on ? '' : 'none';
+  if (on) document.getElementById('azResolved').innerHTML = '규칙 컬렉션 그룹과 규칙 컬렉션을 직접 고르세요<a onclick="azSetManual(false)">자동 선택으로</a>';
+  azColChanged();
+  if (!on) azAutoResolve();
+}
 function azColChanged() {
   const c = azCurCol(), radios = document.querySelectorAll('input[name=azType]');
+  if (!AZ.manual) { radios.forEach(r => r.disabled = false); azTypeChanged(true); return; }
   const fixed = c && ['network', 'application'].includes(c.rule_type) ? c.rule_type : null;
   // 빈 컬렉션: 같은 그룹의 다른 컬렉션 종류를 기본값으로 (없으면 네트워크)
   const g = AZ.rcgs.find(x => x.name === document.getElementById('azRcg').value);
@@ -6911,8 +6968,9 @@ function azColChanged() {
   azTypeChanged();
 }
 const azType = () => document.querySelector('input[name=azType]:checked')?.value || 'network';
-function azTypeChanged() {
+function azTypeChanged(fromResolve) {
   const app = azType() === 'application';
+  if (!fromResolve && !AZ.manual) azAutoResolve();
   document.getElementById('azNetFields').style.display = app ? 'none' : '';
   document.getElementById('azAppFields').style.display = app ? '' : 'none';
   if (!AZ.editId) document.getElementById('azFormTitle').textContent = app ? '애플리케이션 규칙 추가' : '네트워크 규칙 추가';
@@ -6965,8 +7023,11 @@ function azReadForm() {
 }
 function azFillForm(row, asCopy) {
   const r = row.rule || {};
-  document.getElementById('azRcg').value = row.rcg_name; azRcgChanged(row.collection_name);
-  document.querySelectorAll('input[name=azType]').forEach(x => { if (!x.disabled) x.checked = x.value === row.rule_type; }); azTypeChanged();
+  const dm = String(row.collection_name).toLowerCase().match(/-(inbound|outbound|azure-local)$/);
+  document.querySelectorAll('input[name=azType]').forEach(x => { x.disabled = false; x.checked = x.value === row.rule_type; });
+  if (dm) { document.querySelectorAll('input[name=azDir]').forEach(x => x.checked = x.value === dm[1]); AZ.manual = false; document.getElementById('azManual').style.display = 'none'; azAutoResolve(); }
+  if (!dm || document.getElementById('azCol').value !== row.collection_name) { azSetManual(true); document.getElementById('azRcg').value = row.rcg_name; azRcgChanged(row.collection_name); }
+  azTypeChanged(true);
   document.getElementById('azName').value = asCopy ? r.name + '_copy' : r.name;
   document.getElementById('azDesc').value = r.description || '';
   const srcG = (r.sourceIpGroups || []).length > 0;
@@ -6994,12 +7055,12 @@ function azResetForm(full) {
   azMultiSet('azSrcGrp', []); azMultiSet('azDstGrp', []);
   document.querySelectorAll('#azProto input').forEach(x => x.checked = x.value === 'TCP');
   document.getElementById('azSubmit').textContent = '＋ 대기열에 추가';
-  azTypeChanged();
+  azTypeChanged(true);
 }
 async function azSubmit() {
   if (!AZ.policy) { alert('정책을 먼저 선택하세요'); return; }
   const body = { policy_id: AZ.policy.id, policy_name: AZ.policy.name, rcg_name: document.getElementById('azRcg').value, collection_name: document.getElementById('azCol').value, rule_type: azType(), form: azReadForm() };
-  if (!body.rcg_name || !body.collection_name) { alert('규칙 컬렉션 그룹과 규칙 컬렉션을 선택하세요'); return; }
+  if (!body.rcg_name || !body.collection_name) { alert(AZ.manual ? '규칙 컬렉션 그룹과 규칙 컬렉션을 선택하세요' : (azDir() ? '이 방향의 규칙 컬렉션을 Azure에서 찾지 못했습니다 — 직접 선택하세요' : '방향(Inbound / Outbound / Azure ↔ Azure)을 고르세요')); return; }
   const col = azCurCol();
   if (col && col.rule_names.includes(body.form.name)) { alert(`이 컬렉션에 같은 이름의 규칙(${body.form.name})이 이미 있습니다`); return; }
   // 추가 전에 겹치는 규칙 확인
@@ -7010,9 +7071,9 @@ async function azSubmit() {
   try {
     if (AZ.editId) { await api('PUT', `/api/azure/queue/${AZ.editId}`, body); showToast('대기열 항목을 수정했습니다'); }
     else { await api('POST', '/api/azure/queue', body); showToast('대기열에 추가했습니다'); }
-    const keepName = !AZ.editId;
-    azResetForm();
-    if (keepName) document.getElementById('azName').focus();
+    // 규칙 종류·방향(컬렉션)은 그대로, 나머지 입력만 비움
+    azResetForm(true);
+    document.getElementById('azName').focus();
     azLoadQueue();
   } catch (e) { alert(e.message); }
 }
@@ -7111,7 +7172,7 @@ function azRenderQueue() {
         <td class="l"><code>${s.src}</code></td><td class="l"><code>${s.dst}</code></td><td class="l" style="white-space:nowrap"><b>${s.svc}</b></td>
         <td class="l"><span class="az-st az-st-${cls}">${lab}</span>${q.error ? `<div style="font-size:10.5px;color:${q.status === 'failed' ? '#b91c1c' : '#92400e'};max-width:260px;white-space:normal;margin-top:3px">${azEsc(q.error)}</div>` : ''}
           ${q.applied_at ? `<div style="font-size:10px;color:#9ca3af">${azEsc(String(q.applied_at).slice(0, 16).replace('T', ' '))} ${azEsc(q.applied_by || '')}</div>` : ''}</td>
-        <td style="white-space:nowrap">${can ? `<button class="btn btn-outline btn-sm" onclick="azEdit(${q.id})">수정</button> ` : ''}<button class="btn btn-outline btn-sm" onclick="azCopy(${q.id})" title="이 규칙을 폼에 복사">복제</button></td></tr>`;
+        <td style="white-space:nowrap">${['waiting', 'applying', 'unknown', 'failed'].includes(q.status) && !(AZ.job && !AZ.job.finished && ['waiting', 'applying'].includes(q.status)) ? `<button class="btn btn-outline btn-sm" onclick="azVerify([${q.id}])" title="Azure에서 이 규칙이 실제로 들어갔는지 확인 (있으면 완료 처리)">🔎 확인</button> ` : ''}${can ? `<button class="btn btn-outline btn-sm" onclick="azEdit(${q.id})">수정</button> ` : ''}<button class="btn btn-outline btn-sm" onclick="azCopy(${q.id})" title="이 규칙을 폼에 복사">복제</button></td></tr>`;
     }).join('') : '<tr><td colspan="8" style="text-align:center;color:#9ca3af;padding:24px">대기열이 비어 있습니다 — 왼쪽에서 규칙을 추가하세요</td></tr>') + '</tbody>';
   azSelInfo();
 }
@@ -7152,6 +7213,17 @@ async function azApply() {
   if (!confirm(msg)) return;
   try { await api('POST', '/api/azure/apply', { ids: rows.map(q => q.id), mode }); AZ.sel.clear(); showToast('적용을 시작했습니다'); azLoadQueue(); }
   catch (e) { alert('적용 시작 실패: ' + e.message); }
+}
+async function azVerify(ids) {
+  if (!ids.length) { alert('확인할 항목을 선택하세요'); return; }
+  showToast('Azure에서 확인 중…');
+  try {
+    const r = await api('POST', '/api/azure/queue/verify', { ids });
+    const found = r.results.filter(x => x.found), miss = r.results.filter(x => !x.found);
+    alert(`Azure 확인 결과\n\n✅ 규칙 있음 (완료 처리) ${found.length}개${found.length ? '\n  ' + found.map(x => x.rule + (x.state && !/succeeded/i.test(x.state) ? ` (그룹 상태: ${x.state})` : '')).join('\n  ') : ''}` +
+      (miss.length ? `\n\n❌ 규칙 없음 ${miss.length}개\n  ${miss.map(x => x.rule).join('\n  ')}\n→ 다시 적용하거나 포털에서 확인하세요` : ''));
+    AZ.sel.clear(); azLoadQueue();
+  } catch (e) { alert('확인 실패: ' + e.message); }
 }
 async function azStop() { if (!confirm('지금 저장 중인 그룹까지만 끝내고 나머지는 대기로 돌릴까요?')) return; await api('POST', '/api/azure/apply/stop'); showToast('현재 저장이 끝나면 멈춥니다'); azLoadQueue(); }
 function azRenderJob() {
