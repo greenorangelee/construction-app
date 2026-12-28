@@ -800,18 +800,31 @@ function azAddrTok(v, kind) {
 const azWildIn = (a, b) => { if (a === b) return true; const [ka, va] = a.split(/:(.*)/), [kb, vb] = b.split(/:(.*)/); if (ka !== kb) return false; if (vb === '*') return true; return vb.startsWith('*.') && va.endsWith(vb.slice(1)); };
 function azMerge(rs) { const s = rs.slice().sort((a, b) => a[0] - b[0]), o = []; for (const r of s) { const l = o[o.length - 1]; if (l && r[0] <= l[1] + 1) l[1] = Math.max(l[1], r[1]); else o.push([...r]); } return o; }
 // 집합 비교: 교집합 있는지 / a ⊆ b 인지
-function azSetCmp(A, B) {
+// 범위 → 보기 좋은 글자 (IP: 단일/CIDR/a-b, 포트: n 또는 n-m)
+const azN2ip = n => [24, 16, 8, 0].map(sh => Math.floor(n / 2 ** sh) % 256).join('.');
+function azFmtRange(f, to, kind) {
+  if (kind === 'port') return f === to ? String(f) : `${f}-${to}`;
+  if (f === to) return azN2ip(f);
+  const size = to - f + 1, bits = 32 - Math.log2(size);
+  if (Number.isInteger(bits) && f % size === 0) return `${azN2ip(f)}/${bits}`;
+  return `${azN2ip(f)}-${azN2ip(to)}`;
+}
+// 집합 비교: 교집합(실제로 겹치는 부분) / a ⊆ b 인지
+function azSetCmp(A, B, kind) {
   const anyA = A.some(x => x.any), anyB = B.some(x => x.any);
   const rA = A.filter(x => x.r).map(x => x.r), rB = azMerge(B.filter(x => x.r).map(x => x.r));
   const sA = A.filter(x => x.s).map(x => x.s), sB = B.filter(x => x.s).map(x => x.s);
   const hits = [];
-  if (anyA || anyB) hits.push(anyA && anyB ? '*' : anyA ? B.map(x => x.t).slice(0, 3).join(', ') : A.map(x => x.t).slice(0, 3).join(', '));
+  if (anyA && anyB) hits.push('*');
+  else if (anyA || anyB) hits.push(...(anyA ? B : A).map(x => x.t));   // 한쪽이 *면 다른 쪽 전체가 겹침
   else {
-    for (const a of A.filter(x => x.r)) if (B.some(b => b.r && a.r[0] <= b.r[1] && b.r[0] <= a.r[1])) hits.push(a.t);
-    for (const a of A.filter(x => x.s)) if (sB.some(b => azWildIn(a.s, b) || azWildIn(b, a.s))) hits.push(a.t);
+    for (const ra of azMerge(rA)) for (const rb of rB) { const f = Math.max(ra[0], rb[0]), to = Math.min(ra[1], rb[1]); if (f <= to) hits.push(azFmtRange(f, to, kind)); }
+    for (const a of A.filter(x => x.s)) for (const b of B.filter(x => x.s)) {
+      if (azWildIn(a.s, b.s)) hits.push(a.t); else if (azWildIn(b.s, a.s)) hits.push(b.t);
+    }
   }
   const subset = anyB || (!anyA && rA.every(a => rB.some(b => b[0] <= a[0] && a[1] <= b[1])) && sA.every(a => sB.some(b => azWildIn(a, b))));
-  return { inter: hits.length > 0, subset, hits };
+  return { inter: hits.length > 0, subset, hits: [...new Set(hits)] };
 }
 const AZ_PROTO_ALL = ['TCP', 'UDP', 'ICMP'];
 function azPortToks(ports) { return (ports || []).map(p => { if (p === '*') return { any: true, t: '*' }; const m = String(p).match(/^(\d+)(?:-(\d+))?$/); return m ? { r: [+m[1], +(m[2] || m[1])], t: p } : { s: 'p:' + p, t: p }; }); }
@@ -833,10 +846,20 @@ function azDims(rule, ipg) {
 function azCompare(newD, oldD) {
   if (newD.type !== oldD.type) return null;
   const keys = ['src', 'dst', 'proto', 'port'], r = {};
-  for (const k of keys) { const a = azSetCmp(newD[k], oldD[k]); if (!a.inter) return null; r[k] = { ...a, back: azSetCmp(oldD[k], newD[k]).subset }; }
+  for (const k of keys) { const kind = k === 'port' ? 'port' : 'ip'; const a = azSetCmp(newD[k], oldD[k], kind); if (!a.inter) return null; r[k] = { ...a, back: azSetCmp(oldD[k], newD[k], kind).subset }; }
   const newInOld = keys.every(k => r[k].subset), oldInNew = keys.every(k => r[k].back);
   return { relation: newInOld && oldInNew ? 'same' : newInOld ? 'covered' : oldInNew ? 'covers' : 'partial',
-    detail: { src: r.src.hits.slice(0, 4), dst: r.dst.hits.slice(0, 4), svc: [...r.proto.hits, ...(newD.type === 'network' ? r.port.hits : [])].slice(0, 6) } };
+    detail: { src: r.src.hits.slice(0, 20), dst: r.dst.hits.slice(0, 20), proto: r.proto.hits, ports: newD.type === 'network' ? r.port.hits.slice(0, 20) : [],
+      svc: [...r.proto.hits, ...(newD.type === 'network' ? r.port.hits : [])].slice(0, 20) } };
+}
+// 기존 규칙 요약 (화면에 '어떤 규칙에 걸리는지' 보여주기용)
+function azRuleBrief(r) {
+  const g = ids => (ids || []).map(x => '📦 ' + String(x).split('/').pop());
+  if (r.ruleType === 'NetworkRule') return { type: 'network', desc: r.description || '',
+    src: [...(r.sourceAddresses || []), ...g(r.sourceIpGroups)].slice(0, 30), dst: [...(r.destinationAddresses || []), ...g(r.destinationIpGroups), ...(r.destinationFqdns || [])].slice(0, 30),
+    proto: r.ipProtocols || [], ports: (r.destinationPorts || []).slice(0, 30) };
+  return { type: 'application', desc: r.description || '', src: [...(r.sourceAddresses || []), ...g(r.sourceIpGroups)].slice(0, 30),
+    dst: [...(r.targetFqdns || []), ...(r.targetUrls || []), ...(r.fqdnTags || []), ...(r.webCategories || [])].slice(0, 30), proto: (r.protocols || []).map(p => `${p.protocolType}:${p.port}`), ports: [] };
 }
 async function azFindOverlaps(policyId, rule, excludeQueueId) {
   const sub = azSub(policyId);
@@ -846,7 +869,7 @@ async function azFindOverlaps(policyId, rule, excludeQueueId) {
     if (c.ruleCollectionType === 'FirewallPolicyNatRuleCollection') continue;
     for (const r of c.rules || []) {
       const cmp = azCompare(nd, azDims(r, ipg));
-      if (cmp) out.push({ where: 'azure', rcg: g.name, rcg_priority: g.properties?.priority, collection: c.name, collection_priority: c.priority, action: c.action?.type || '', rule: r.name, ...cmp });
+      if (cmp) out.push({ where: 'azure', existing: azRuleBrief(r), rcg: g.name, rcg_priority: g.properties?.priority, collection: c.name, collection_priority: c.priority, action: c.action?.type || '', rule: r.name, ...cmp });
     }
   }
   const qs = await queryAll("SELECT id, rcg_name, collection_name, rule FROM azure_fw_queue WHERE policy_id=? AND status IN ('pending','waiting','applying','failed','unknown')", [policyId]);
@@ -854,7 +877,7 @@ async function azFindOverlaps(policyId, rule, excludeQueueId) {
     if (excludeQueueId && q.id == excludeQueueId) continue;
     let r; try { r = JSON.parse(q.rule); } catch (e) { continue; }
     const cmp = azCompare(nd, azDims(r, ipg));
-    if (cmp) out.push({ where: 'queue', queue_id: q.id, rcg: q.rcg_name, collection: q.collection_name, rule: r.name, ...cmp });
+    if (cmp) out.push({ where: 'queue', existing: azRuleBrief(r), queue_id: q.id, rcg: q.rcg_name, collection: q.collection_name, rule: r.name, ...cmp });
   }
   const order = { same: 0, covered: 1, covers: 2, partial: 3 };
   return out.sort((a, b) => order[a.relation] - order[b.relation] || (a.rcg_priority ?? 1e9) - (b.rcg_priority ?? 1e9) || (a.collection_priority ?? 1e9) - (b.collection_priority ?? 1e9));

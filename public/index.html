@@ -544,6 +544,17 @@
     .az-rel { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:9px; white-space:nowrap; }
     .az-rel-same { background:#fee2e2; color:#b91c1c; } .az-rel-covered { background:#ffedd5; color:#c2410c; } .az-rel-covers { background:#fef3c7; color:#92400e; } .az-rel-partial { background:#fef9c3; color:#854d0e; }
     .az-ovb { cursor:pointer; border:none; }
+    .az-ovc { border:1px solid #e5e7eb; border-radius:10px; margin-bottom:12px; overflow:hidden; }
+    .az-ovc.deny { border-color:#fecaca; }
+    .az-ovc-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:10px 14px; background:#f8fafc; border-bottom:1px solid #e5e7eb; }
+    .az-ovc-sec { padding:8px 14px 10px; }
+    .az-ovc-sec.ov { background:#fffbeb; border-top:1px dashed #fde68a; }
+    .az-ovc-lab { font-size:11.5px; font-weight:700; color:#475569; margin-bottom:4px; }
+    .az-ovc-t { border-collapse:collapse; width:100%; }
+    .az-ovc-t th { text-align:left; font-size:11.5px; color:#64748b; font-weight:600; width:120px; padding:3px 8px 3px 0; vertical-align:top; white-space:nowrap; }
+    .az-ovc-t td { font-size:12px; padding:3px 0; line-height:1.9; }
+    .az-ovv { display:inline-block; font-size:11.5px; background:#f1f5f9; border-radius:5px; padding:0 6px; margin:0 2px 2px 0; }
+    .az-ovv.hl { background:#fde68a; color:#78350f; font-weight:700; }
     .az-pill label { border:1.5px solid #e5e7eb; border-radius:8px; padding:6px 12px; background:#fff; }
     .az-pill label:has(input:checked) { border-color:#0078d4; background:#eff6ff; color:#0b5cad; font-weight:600; }
     .az-pill input { accent-color:#0078d4; }
@@ -7369,28 +7380,29 @@ async function azDocAddSelected() {
 const AZ_REL = { same: ['동일', '같은 규칙이 이미 있습니다'], covered: ['이미 포함됨', '기존 규칙 범위 안에 있습니다'], covers: ['기존 규칙 포함', '새 규칙이 기존 규칙을 포함합니다'], partial: ['일부 겹침', 'Source·Destination·포트 일부가 겹칩니다'] };
 let azOvResolve = null;
 function azOvHtml(list) {
-  return `<table class="sp-table"><thead><tr><th style="text-align:left">관계</th><th style="text-align:left">위치</th><th style="text-align:left">규칙</th><th style="text-align:left">겹치는 Source</th><th style="text-align:left">겹치는 Destination</th><th style="text-align:left">겹치는 서비스</th><th style="text-align:left">참고</th></tr></thead><tbody>` +
-    list.map(o => {
-      const [lab, desc] = AZ_REL[o.relation] || [o.relation, ''];
-      const deny = o.action === 'Deny';
-      const tip = o.where === 'queue' ? '대기열에 이미 있는 항목'
-        : deny ? '⛔ 거부 규칙 — 우선순위가 더 높으면 새 허용 규칙이 동작하지 않을 수 있습니다'
-        : o.relation === 'covered' || o.relation === 'same' ? '✅ 이미 허용되어 있어 추가하지 않아도 됩니다' : '';
-      return `<tr>
-        <td class="l"><span class="az-rel az-rel-${o.relation}" title="${azEsc(desc)}">${lab}</span></td>
-        <td class="l" style="white-space:nowrap">${o.where === 'queue' ? `<span class="az-st az-st-pending">대기열 #${o.queue_id}</span>` : `<span class="az-st ${deny ? 'az-st-failed' : 'az-st-done'}">${deny ? '거부' : '허용'}</span>`}
-          <div style="font-size:11px;color:#6b7280;margin-top:2px">${azEsc(o.rcg)}${o.rcg_priority != null ? ` (${o.rcg_priority})` : ''} › <b>${azEsc(o.collection)}</b>${o.collection_priority != null ? ` (${o.collection_priority})` : ''}</div></td>
-        <td class="l"><b>${azEsc(o.rule)}</b></td>
-        <td class="l"><code>${(o.detail?.src || []).map(azEsc).join('<br>')}</code></td>
-        <td class="l"><code>${(o.detail?.dst || []).map(azEsc).join('<br>')}</code></td>
-        <td class="l"><code>${(o.detail?.svc || []).map(azEsc).join(', ')}</code></td>
-        <td class="l" style="font-size:11.5px;color:${deny ? '#b91c1c' : '#4b5563'};max-width:220px">${tip}</td></tr>`;
-    }).join('') + '</tbody></table>';
+  const chips = (arr, hl) => (arr && arr.length ? arr : ['-']).map(v => `<code class="az-ovv${hl ? ' hl' : ''}">${azEsc(v)}</code>`).join(' ');
+  return list.map(o => {
+    const [lab, desc] = AZ_REL[o.relation] || [o.relation, ''];
+    const deny = o.action === 'Deny', e = o.existing, d = o.detail || {};
+    const where = o.where === 'queue' ? `<span class="az-st az-st-pending">대기열 #${o.queue_id}</span>` : `<span class="az-st ${deny ? 'az-st-failed' : 'az-st-done'}">${deny ? '거부' : '허용'}</span>`;
+    const ovProto = d.proto || [], ovPorts = d.ports || [];
+    return `<div class="az-ovc${deny ? ' deny' : ''}">
+      <div class="az-ovc-head"><span class="az-rel az-rel-${o.relation}" title="${azEsc(desc)}">${lab}</span> ${where} <b style="font-size:13.5px">${azEsc(o.rule)}</b>
+        <span style="color:#64748b;font-size:11.5px">${azEsc(o.rcg)}${o.rcg_priority != null ? ` (${o.rcg_priority})` : ''} › <b>${azEsc(o.collection)}</b>${o.collection_priority != null ? ` (${o.collection_priority})` : ''}</span></div>
+      ${e ? `<div class="az-ovc-sec"><div class="az-ovc-lab">걸리는 규칙</div>
+        <table class="az-ovc-t"><tr><th>Source</th><td>${chips(e.src)}</td></tr><tr><th>Destination</th><td>${chips(e.dst)}</td></tr>
+        <tr><th>${e.type === 'network' ? '프로토콜 / 포트' : '프로토콜'}</th><td>${chips(e.proto)}${e.ports?.length ? ' / ' + chips(e.ports) : ''}</td></tr>${e.desc ? `<tr><th>설명</th><td style="color:#64748b">${azEsc(e.desc)}</td></tr>` : ''}</table></div>` : ''}
+      <div class="az-ovc-sec ov"><div class="az-ovc-lab">겹치는 부분 <span style="font-weight:400;color:#94a3b8">— ${azEsc(desc)}</span></div>
+        <table class="az-ovc-t"><tr><th>Source</th><td>${chips(d.src, true)}</td></tr><tr><th>Destination</th><td>${chips(d.dst, true)}</td></tr>
+        <tr><th>서비스</th><td>${ovProto.length || ovPorts.length ? chips(ovProto, true) + (ovPorts.length ? ' / ' + chips(ovPorts, true) : '') : chips(d.svc, true)}</td></tr></table></div>
+    </div>`;
+  }).join('');
 }
 function azOvShow(list, { title, sub, ask }) {
   document.getElementById('azOvTitle').textContent = title;
   document.getElementById('azOvSub').innerHTML = sub || '';
   document.getElementById('azOvBody').innerHTML = list.length ? azOvHtml(list) : '<div style="padding:24px;text-align:center;color:#15803d">✅ 겹치는 규칙이 없습니다</div>';
+  document.querySelector('#azOvModal .modal').style.maxWidth = '860px';
   document.getElementById('azOvOk').style.display = ask ? '' : 'none';
   document.getElementById('azOvCancel').textContent = ask ? '취소' : '닫기';
   openModal('azOvModal');
