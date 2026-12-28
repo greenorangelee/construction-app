@@ -4472,25 +4472,7 @@
       <select id="azPolicy" onchange="azSelectPolicy()" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%;width:auto;min-width:320px;max-width:560px"><option value="">정책 불러오는 중…</option></select>
       <button class="btn btn-outline btn-sm" onclick="azLoadPolicies(true)" title="정책·규칙 컬렉션·IP 그룹 목록 새로고침">🔄 새로고침</button>
       <span id="azPolicyInfo" style="font-size:12px;color:#6b7280"></span>
-      <button class="btn btn-outline btn-sm az-admin" style="margin-left:auto" onclick="azToggleSettings()">🔑 Azure 연결</button>
-    </div>
-
-    <div class="sp-box az-admin" id="azSettings" style="display:none">
-      <div class="sp-box-title">🔑 Azure 연결 (서비스 주체)</div>
-      <div style="font-size:12px;color:#64748b;line-height:1.7;margin-bottom:10px">
-        Microsoft Entra ID → <b>앱 등록</b>으로 만든 앱의 테넌트 ID · 클라이언트 ID · 클라이언트 암호를 넣으세요. 이 앱에 방화벽 정책(또는 리소스 그룹)에 대한 <b>Network Contributor</b> 권한(또는 firewallPolicies/ruleCollectionGroups 쓰기 + ipGroups 읽기·조인 권한)이 있어야 합니다.
-        서버(172.16.2.157)에서 <code>login.microsoftonline.com</code>, <code>management.azure.com</code>으로 HTTPS 접속이 되어야 합니다.
-      </div>
-      <div class="fwc-grid" style="grid-template-columns:1fr 1fr 1fr">
-        <label>테넌트 ID<input id="az-tenant" autocomplete="off" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
-        <label>클라이언트(앱) ID<input id="az-client" autocomplete="off" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
-        <label>클라이언트 암호<input id="az-secret" type="password" autocomplete="new-password" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
-      </div>
-      <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px;align-items:center">
-        <span id="azSettingsInfo" style="font-size:11.5px;color:#9ca3af;margin-right:auto"></span>
-        <button class="btn btn-outline btn-sm" onclick="azTest()">🔌 연결 테스트</button>
-        <button class="btn btn-primary btn-sm" onclick="azSaveSettings()">저장</button>
-      </div>
+      <button class="btn btn-outline btn-sm az-admin" style="margin-left:auto" onclick="azGoSettings()" title="설정 탭의 Azure 연결로 이동">⚙️ Azure 연결 설정</button>
     </div>
 
     <div class="az-layout">
@@ -4845,6 +4827,29 @@
           <input type="password" id="gwCredNewPw" autocomplete="new-password" placeholder="비밀번호" style="box-sizing:border-box;padding:9px 12px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;width:180px" />
           <button class="btn btn-primary btn-sm" onclick="addGwCred()">+ 계정 추가</button>
         </div>
+      </div>
+    </div>
+
+    <div id="azCredSection" style="margin-top:28px;display:none">
+      <div class="settings-header">
+        <h2>☁️ Azure 연결 (서비스 주체)</h2>
+        <span style="font-size:12px;color:#9ca3af">Azure 정책 탭에서 방화벽 정책을 조회·적용할 때 쓰는 계정 (클라이언트 암호는 암호화 저장)</span>
+      </div>
+      <div class="settings-panel" style="max-width:920px;padding:16px">
+        <div style="font-size:12px;color:#64748b;line-height:1.7;margin-bottom:10px">
+        Microsoft Entra ID → <b>앱 등록</b>으로 만든 앱의 테넌트 ID · 클라이언트 ID · 클라이언트 암호를 넣으세요. 이 앱에 방화벽 정책(또는 리소스 그룹)에 대한 <b>Network Contributor</b> 권한(또는 firewallPolicies/ruleCollectionGroups 쓰기 + ipGroups 읽기·조인 권한)이 있어야 합니다.
+        서버(172.16.2.157)에서 <code>login.microsoftonline.com</code>, <code>management.azure.com</code>으로 HTTPS 접속이 되어야 합니다.
+      </div>
+        <div class="fwc-grid" style="grid-template-columns:1fr 1fr 1fr">
+        <label>테넌트 ID<input id="az-tenant" autocomplete="off" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+        <label>클라이언트(앱) ID<input id="az-client" autocomplete="off" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+        <label>클라이언트 암호<input id="az-secret" type="password" autocomplete="new-password" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
+      </div>
+      <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px;align-items:center">
+        <span id="azSettingsInfo" style="font-size:11.5px;color:#9ca3af;margin-right:auto"></span>
+        <button class="btn btn-outline btn-sm" onclick="azTest()">🔌 연결 테스트</button>
+        <button class="btn btn-primary btn-sm" onclick="azSaveSettings()">저장</button>
+      </div>
       </div>
     </div>
 
@@ -6843,22 +6848,24 @@ async function azInit() {
   azLoadQueue();
 }
 // 연결 설정
-async function azToggleSettings() {
-  const box = document.getElementById('azSettings');
-  if (box.style.display === 'none') {
-    box.style.display = '';
-    try {
-      const s = await api('GET', '/api/azure/settings');
-      document.getElementById('az-tenant').value = s.tenant_id; document.getElementById('az-client').value = s.client_id;
-      document.getElementById('az-secret').value = ''; document.getElementById('az-secret').placeholder = s.has_secret ? '등록됨 (바꿀 때만 입력)' : '';
-      document.getElementById('azSettingsInfo').textContent = s.updated_at ? `마지막 변경: ${String(s.updated_at).slice(0, 16).replace('T', ' ')} ${s.updated_by || ''}` : '';
-    } catch (e) { alert(e.message); }
-  } else box.style.display = 'none';
+async function loadAzCred() {
+  const sec = document.getElementById('azCredSection');
+  try {
+    const s = await api('GET', '/api/azure/settings');
+    sec.style.display = '';
+    document.getElementById('az-tenant').value = s.tenant_id; document.getElementById('az-client').value = s.client_id;
+    document.getElementById('az-secret').value = ''; document.getElementById('az-secret').placeholder = s.has_secret ? '등록됨 (바꿀 때만 입력)' : '';
+    document.getElementById('azSettingsInfo').textContent = s.updated_at ? `마지막 변경: ${String(s.updated_at).slice(0, 16).replace('T', ' ')} ${s.updated_by || ''}` : '';
+  } catch (e) { sec.style.display = 'none'; }
+}
+function azGoSettings() {
+  switchTab('settings');
+  setTimeout(() => document.getElementById('azCredSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
 }
 async function azSaveSettings() {
   try {
     await api('PUT', '/api/azure/settings', { tenant_id: document.getElementById('az-tenant').value.trim(), client_id: document.getElementById('az-client').value.trim(), secret: document.getElementById('az-secret').value });
-    showToast('Azure 연결 정보를 저장했습니다'); document.getElementById('az-secret').value = ''; azLoadPolicies(true);
+    showToast('Azure 연결 정보를 저장했습니다'); loadAzCred(); AZ.inited = false;   // Azure 정책 탭을 다시 열면 새 정보로 불러옴
   } catch (e) { alert(e.message); }
 }
 async function azTest() {
@@ -6889,7 +6896,7 @@ async function azLoadPolicies(refresh) {
     await azSelectPolicy(refresh);
   } catch (e) {
     sel.innerHTML = '<option value="">연결 안 됨</option>';
-    document.getElementById('azPolicyInfo').innerHTML = `<span style="color:#b91c1c">${azEsc(e.message)}</span>${azIsAdmin() ? ' — 🔑 Azure 연결에서 등록하세요' : ''}`;
+    document.getElementById('azPolicyInfo').innerHTML = `<span style="color:#b91c1c">${azEsc(e.message)}</span>${azIsAdmin() ? ' — <a style="color:#0078d4;cursor:pointer;text-decoration:underline" onclick="azGoSettings()">설정 → Azure 연결</a>에서 등록하세요' : ''}`;
   }
 }
 async function azSelectPolicy(refresh) {
@@ -10575,7 +10582,7 @@ function switchTab(tab) {
     });
   });
 
-  if (tab === 'settings') { loadLocations(); loadNetworks(); renderTabSettings(); if (currentUser?.role === 'admin') { loadUsers(); loadGwCred(); } else { const s = document.getElementById('gwCredSection'); if (s) s.style.display = 'none'; } }
+  if (tab === 'settings') { loadLocations(); loadNetworks(); renderTabSettings(); if (currentUser?.role === 'admin') { loadUsers(); loadGwCred(); loadAzCred(); } else { ['gwCredSection', 'azCredSection'].forEach(id => { const s = document.getElementById(id); if (s) s.style.display = 'none'; }); } }
   if (tab === 'cable') { initCablePage(); loadNetworks(); }
   if (tab === 'ip') { initIpPage(); }
   if (tab === 'devices') { loadDevices(); updateDeviceUIByRole(); devSearchQuery=''; devFilters={region:new Set(),dong:new Set(),floor:new Set(),network:new Set(),vendor:new Set()}; const inp=document.getElementById('devSearchInput'); if(inp) inp.value=''; setTimeout(()=>initColResize(document.querySelector('#devicesPage table'),'colWidths_dev'),100); }
