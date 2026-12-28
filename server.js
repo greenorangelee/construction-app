@@ -753,7 +753,7 @@ app.get('/api/azure/ipgroups', authMiddleware, requireWrite, async (req, res) =>
   try {
     const sub = azSub(req.query.policy); if (!sub) return res.status(400).json({ error: '정책을 선택하세요' });
     const list = await azure.cached('ipg:' + sub, 600e3, async () => (await azure.listAll(`/subscriptions/${sub}/providers/Microsoft.Network/ipGroups?${azVer}`))
-      .map(g => ({ id: g.id, name: g.name, resource_group: azRg(g.id), count: (g.properties?.ipAddresses || []).length, sample: (g.properties?.ipAddresses || []).slice(0, 5) })));
+      .map(g => ({ id: g.id, name: g.name, resource_group: azRg(g.id), count: (g.properties?.ipAddresses || []).length, sample: (g.properties?.ipAddresses || []).slice(0, 5), ips: (g.properties?.ipAddresses || []).slice(0, 5000) })));
     res.json(list);
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
