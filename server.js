@@ -303,6 +303,7 @@ async function initDB() {
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   // 서버가 적용 도중 재시작됐으면 '확인 필요'로 표시 (Azure에는 반영됐을 수도 있음)
   await pool.query("ALTER TABLE azure_fw_queue ADD COLUMN overlap TEXT").catch(()=>{});
+  await pool.query("ALTER TABLE azure_fw_queue MODIFY COLUMN overlap MEDIUMTEXT").catch(()=>{});
   await pool.query("UPDATE azure_fw_queue SET status='unknown', error='적용 중 서버가 재시작됨 — Azure 포털에서 반영 여부를 확인하세요' WHERE status IN ('applying','waiting')").catch(()=>{});
   await run(`CREATE TABLE IF NOT EXISTS fw_networks (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -861,23 +862,45 @@ function azRuleBrief(r) {
   return { type: 'application', desc: r.description || '', src: [...(r.sourceAddresses || []), ...g(r.sourceIpGroups)].slice(0, 30),
     dst: [...(r.targetFqdns || []), ...(r.targetUrls || []), ...(r.fqdnTags || []), ...(r.webCategories || [])].slice(0, 30), proto: (r.protocols || []).map(p => `${p.protocolType}:${p.port}`), ports: [] };
 }
+// 규칙을 화면에 보이는 값 단위로 나누고, 각 값이 상대 규칙과 겹치는지 표시
+function azRuleView(rule, ipg) {
+  const ipgName = id => '📦 ' + (ipg[String(id).toLowerCase()]?.name || String(id).split('/').pop());
+  const ipgToks = id => (ipg[String(id).toLowerCase()]?.ips || [`ipgroup:${String(id).split('/').pop()}`]).map(v => azAddrTok(v, 'ipgroup'));
+  const src = [...(rule.sourceAddresses || []).map(v => ({ v, toks: [azAddrTok(v)] })), ...(rule.sourceIpGroups || []).map(id => ({ v: ipgName(id), toks: ipgToks(id), ips: (ipg[String(id).toLowerCase()]?.ips || []).slice(0, 8) }))];
+  if (rule.ruleType === 'NetworkRule') {
+    const protos = rule.ipProtocols || [];
+    return { type: 'network', desc: rule.description || '', src,
+      dst: [...(rule.destinationAddresses || []).map(v => ({ v, toks: [azAddrTok(v)] })), ...(rule.destinationIpGroups || []).map(id => ({ v: ipgName(id), toks: ipgToks(id), ips: (ipg[String(id).toLowerCase()]?.ips || []).slice(0, 8) })), ...(rule.destinationFqdns || []).map(v => ({ v, toks: [azAddrTok(v, 'fqdn')] }))],
+      proto: protos.map(p => ({ v: p, toks: (/^any$/i.test(p) ? AZ_PROTO_ALL : [String(p).toUpperCase()]).map(x => ({ s: 'proto:' + x, t: x })) })),
+      port: (protos.length === 1 && /^icmp$/i.test(protos[0])) ? [{ v: '(ICMP)', toks: [{ any: true, t: '*' }] }] : (rule.destinationPorts || []).map(v => ({ v, toks: azPortToks([v]) })) };
+  }
+  return { type: 'application', desc: rule.description || '', src,
+    dst: [...(rule.targetFqdns || []).map(v => ({ v, toks: [{ s: 'fqdn:' + String(v).toLowerCase(), t: v }] })), ...(rule.targetUrls || []).map(v => ({ v, toks: [{ s: 'url:' + String(v).toLowerCase(), t: v }] })),
+      ...(rule.fqdnTags || []).map(v => ({ v: '🏷 ' + v, toks: [{ s: 'fqdntag:' + String(v).toLowerCase(), t: v }] })), ...(rule.webCategories || []).map(v => ({ v: '🗂 ' + v, toks: [{ s: 'webcat:' + String(v).toLowerCase(), t: v }] }))],
+    proto: (rule.protocols || []).map(p => ({ v: `${p.protocolType}:${p.port}`, toks: [{ s: `ap:${String(p.protocolType).toLowerCase()}:${p.port}`, t: `${p.protocolType}:${p.port}` }] })), port: [] };
+}
+function azMark(view, otherDims) {
+  const m = (list, k) => list.slice(0, 40).map(x => ({ v: x.v, hit: azSetCmp(x.toks, otherDims[k], k === 'port' ? 'port' : 'ip').inter, ...(x.ips ? { ips: x.ips } : {}) }));
+  return { type: view.type, desc: view.desc, src: m(view.src, 'src'), dst: m(view.dst, 'dst'), proto: m(view.proto, 'proto'), ports: m(view.port, 'port') };
+}
 async function azFindOverlaps(policyId, rule, excludeQueueId) {
   const sub = azSub(policyId);
   const [rcgs, ipg] = await Promise.all([azRcgRaw(policyId), azIpGroupMap(sub).catch(() => ({}))]);
-  const nd = azDims(rule, ipg), out = [];
+  const nd = azDims(rule, ipg), nv = azRuleView(rule, ipg), out = [];
+  const views = (r, od) => ({ existing: azMark(azRuleView(r, ipg), nd), mine: azMark(nv, od) });
   for (const g of rcgs) for (const c of g.properties?.ruleCollections || []) {
     if (c.ruleCollectionType === 'FirewallPolicyNatRuleCollection') continue;
     for (const r of c.rules || []) {
-      const cmp = azCompare(nd, azDims(r, ipg));
-      if (cmp) out.push({ where: 'azure', existing: azRuleBrief(r), rcg: g.name, rcg_priority: g.properties?.priority, collection: c.name, collection_priority: c.priority, action: c.action?.type || '', rule: r.name, ...cmp });
+      const od = azDims(r, ipg), cmp = azCompare(nd, od);
+      if (cmp) out.push({ where: 'azure', ...views(r, od), rcg: g.name, rcg_priority: g.properties?.priority, collection: c.name, collection_priority: c.priority, action: c.action?.type || '', rule: r.name, ...cmp });
     }
   }
   const qs = await queryAll("SELECT id, rcg_name, collection_name, rule FROM azure_fw_queue WHERE policy_id=? AND status IN ('pending','waiting','applying','failed','unknown')", [policyId]);
   for (const q of qs) {
     if (excludeQueueId && q.id == excludeQueueId) continue;
     let r; try { r = JSON.parse(q.rule); } catch (e) { continue; }
-    const cmp = azCompare(nd, azDims(r, ipg));
-    if (cmp) out.push({ where: 'queue', existing: azRuleBrief(r), queue_id: q.id, rcg: q.rcg_name, collection: q.collection_name, rule: r.name, ...cmp });
+    const od = azDims(r, ipg), cmp = azCompare(nd, od);
+    if (cmp) out.push({ where: 'queue', ...views(r, od), queue_id: q.id, rcg: q.rcg_name, collection: q.collection_name, rule: r.name, ...cmp });
   }
   const order = { same: 0, covered: 1, covers: 2, partial: 3 };
   return out.sort((a, b) => order[a.relation] - order[b.relation] || (a.rcg_priority ?? 1e9) - (b.rcg_priority ?? 1e9) || (a.collection_priority ?? 1e9) - (b.collection_priority ?? 1e9));
@@ -885,6 +908,13 @@ async function azFindOverlaps(policyId, rule, excludeQueueId) {
 app.post('/api/azure/overlap', authMiddleware, requireWrite, async (req, res) => {
   try {
     const b = req.body || {};
+    if (b.queue_id) {   // 대기열 항목 다시 확인 (저장된 겹침 정보도 갱신)
+      const q = await queryOne('SELECT * FROM azure_fw_queue WHERE id=?', [b.queue_id]);
+      if (!q) return res.status(404).json({ error: '대기열 항목을 찾을 수 없습니다' });
+      const list = await azFindOverlaps(q.policy_id, JSON.parse(q.rule), q.id);
+      await dbRun('UPDATE azure_fw_queue SET overlap=? WHERE id=?', [azOverlapSummary(list), q.id]);
+      return res.json({ overlaps: list });
+    }
     if (!/\/firewallPolicies\//i.test(s(b.policy_id))) return res.status(400).json({ error: '정책을 선택하세요' });
     const rule = azBuildRule(b.rule_type, b.form || {});
     res.json({ overlaps: await azFindOverlaps(b.policy_id, rule, b.exclude_id) });
