@@ -873,7 +873,7 @@ function azBuildRule(type, f) {
   if (name.length > 200) err('이름이 너무 깁니다 (200자 이하)');   // 허용 문자는 Azure가 판단
   const srcIp = f.source_type === 'ipgroup' ? [] : azSplit(f.source);
   const srcGrp = f.source_type === 'ipgroup' ? azSplit(f.source_ipgroups) : [];
-  if (!srcIp.length && !srcGrp.length) err('원본을 입력하세요');
+  if (!srcIp.length && !srcGrp.length) err('Source를 입력하세요');
   const base = { name, description: s(f.description) || undefined, sourceAddresses: srcIp, sourceIpGroups: srcGrp };
   if (type === 'network') {
     const protocols = azSplit(f.protocols).map(p => ({ tcp: 'TCP', udp: 'UDP', icmp: 'ICMP', any: 'Any' })[p.toLowerCase()]).filter(Boolean);
@@ -881,7 +881,7 @@ function azBuildRule(type, f) {
     const ports = azSplit(f.ports); if (!ports.length) err('포트를 입력하세요 (전체는 *)');
     const bad = ports.find(p => !AZ_PORT_RE.test(p)); if (bad) err(`포트 형식 오류: ${bad} (예: 80, 8000-9000, *)`);
     const dt = f.dest_type || 'ip', dv = azSplit(dt === 'ipgroup' ? f.dest_ipgroups : f.dest);
-    if (!dv.length) err('대상을 입력하세요');
+    if (!dv.length) err('Destination을 입력하세요');
     return { ruleType: 'NetworkRule', ...base, ipProtocols: protocols, destinationPorts: ports,
       destinationAddresses: dt === 'ip' || dt === 'servicetag' ? dv : [], destinationIpGroups: dt === 'ipgroup' ? dv : [], destinationFqdns: dt === 'fqdn' ? dv : [] };
   }
@@ -890,7 +890,7 @@ function azBuildRule(type, f) {
       const t = m[1].toLowerCase(); return { protocolType: t === 'http' ? 'Http' : t === 'https' ? 'Https' : 'Mssql', port: +(m[2] || (t === 'http' ? 80 : t === 'https' ? 443 : 1433)) }; });
     if (!protocols.length) err('프로토콜을 입력하세요 (예: Https:443)');
     const dt = f.dest_type || 'fqdn', dv = azSplit(f.dest);
-    if (!dv.length) err('대상을 입력하세요');
+    if (!dv.length) err('Destination을 입력하세요');
     return { ruleType: 'ApplicationRule', ...base, protocols,
       targetFqdns: dt === 'fqdn' ? dv : [], targetUrls: dt === 'url' ? dv : [], fqdnTags: dt === 'fqdntag' ? dv : [], webCategories: dt === 'webcategory' ? dv : [],
       terminateTLS: !!f.terminate_tls };

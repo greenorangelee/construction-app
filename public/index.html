@@ -4519,13 +4519,13 @@
         </div>
         <label class="az-f"><span>이름 <i>*</i></span><input id="azName" placeholder="예) GWWEB_TO_SAP_443" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
         <label class="az-f">설명<input id="azDesc" placeholder="(선택) 요청 품의 번호 등" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
-        <div class="az-f"><span>원본 <i>*</i></span>
+        <div class="az-f"><span>Source <i>*</i></span>
           <div class="az-combo"><select id="azSrcType" onchange="azSrcTypeChanged();azDirAuto()"><option value="ip">IP 주소</option><option value="ipgroup">IP 그룹</option></select><input id="azSrc" oninput="azDirAuto()" placeholder="10.0.0.0/24, 10.1.1.5, 10.2.2.1-10.2.2.9, *" /><span class="az-combo-hint" id="azSrcHint" style="display:none">아래 목록에서 선택</span></div>
           <div class="az-multi" id="azSrcGrp" style="display:none;margin-top:6px"></div>
         </div>
         <!-- 네트워크 규칙 -->
         <div id="azNetFields">
-          <div class="az-f"><span>대상 <i>*</i></span>
+          <div class="az-f"><span>Destination <i>*</i></span>
             <div class="az-combo"><select id="azDstType" onchange="azDstTypeChanged();azDirAuto()"><option value="ip">IP 주소</option><option value="ipgroup">IP 그룹</option><option value="fqdn">FQDN</option><option value="servicetag">서비스 태그</option></select><input id="azDst" list="azTagList" oninput="azDirAuto()" placeholder="172.16.2.0/24, 172.16.1.4" /><span class="az-combo-hint" id="azDstHint" style="display:none">아래 목록에서 선택</span></div>
             <div class="az-multi" id="azDstGrp" style="display:none;margin-top:6px"></div>
           </div>
@@ -4537,7 +4537,7 @@
         <!-- 애플리케이션 규칙 -->
         <div id="azAppFields" style="display:none">
           <label class="az-f"><span>프로토콜 <i>*</i></span><input id="azAppProto" value="Https:443" placeholder="Http:80,Https:443" style="padding:7px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;width:100%" /></label>
-          <div class="az-f"><span>대상 <i>*</i></span>
+          <div class="az-f"><span>Destination <i>*</i></span>
             <div class="az-combo"><select id="azAppDstType" onchange="azAppDstTypeChanged();azDirAuto()"><option value="fqdn">FQDN</option><option value="url">URL</option><option value="fqdntag">FQDN 태그</option><option value="webcategory">웹 범주</option></select><input id="azAppDst" oninput="azDirAuto()" placeholder="*.microsoft.com, www.ksm.co.kr" /></div>
           </div>
           <label class="az-f" id="azTlsRow" style="display:none;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="azTls" /> TLS 검사 (URL 규칙 · Premium 필요)</label>
@@ -4545,7 +4545,7 @@
         <div style="display:flex;gap:6px;margin-top:14px">
           <button class="btn btn-primary" id="azSubmit" onclick="azSubmit()" style="flex:1">＋ 대기열에 추가</button>
           <button class="btn btn-outline" onclick="azCheckOverlap()" title="Azure의 기존 규칙·대기열과 겹치는지 확인">🔍 겹침 확인</button>
-          <button class="btn btn-outline" onclick="azResetForm(true)" title="입력값을 모두 비움 (추가 후에는 원본/대상 형식은 유지)">초기화</button>
+          <button class="btn btn-outline" onclick="azResetForm(true)" title="입력값을 모두 비움">초기화</button>
         </div>
       </div>
 
@@ -6943,8 +6943,12 @@ function azFindCollection(type, dir) {
     || null;
 }
 // Azure 대역 (이 안의 IP = Azure). 원본/대상으로 방향을 자동 판별
-const AZ_NETS = ['172.30.0.0/16', '172.29.0.0/16'];
-const AZ_NET_R = AZ_NETS.map(c => FWA.parseAddr(c));
+const AZ_NETS = ['172.30.0.0/16', '172.29.0.0/16', '172.28.4.0/24', '172.28.5.0/24', '172.28.6.0/26', '172.28.6.64/27'];
+const AZ_NET_R = (() => {   // 이어지는 대역은 합쳐서 (예: 172.28.4.0/24 + 172.28.5.0/24)
+  const rs = AZ_NETS.map(c => FWA.parseAddr(c)).sort((a, b) => a.from - b.from), out = [];
+  for (const r of rs) { const l = out[out.length - 1]; if (l && r.from <= l.to + 1) l.to = Math.max(l.to, r.to); else out.push({ from: r.from, to: r.to }); }
+  return out;
+})();
 const AZ_DIR_TXT = { inbound: '외부 → Azure', outbound: 'Azure → 외부', 'azure-local': 'Azure ↔ Azure' };
 // 주소 목록 → 'azure' | 'ext' | 'any' | 'mixed' | ''(비어 있음)
 function azSide(tokens) {
@@ -6976,13 +6980,13 @@ function azSideTokens(which) {
 }
 function azComputeDir() {
   const s = azSide(azSideTokens('src')), d = azSide(azSideTokens('dst'));
-  if (!s || !d) return { dir: '', msg: '원본·대상을 입력하면 방향(Inbound / Outbound / Azure ↔ Azure)이 자동으로 정해집니다' };
-  if (s === 'mixed' || d === 'mixed') return { dir: '', warn: true, msg: `${s === 'mixed' ? '원본' : '대상'}에 Azure 대역(${AZ_NETS.join(', ')})과 다른 대역이 섞여 있습니다 — 나눠서 넣거나 방향을 직접 고르세요` };
+  if (!s || !d) return { dir: '', msg: 'Source·Destination을 입력하면 방향(Inbound / Outbound / Azure ↔ Azure)이 자동으로 정해집니다' };
+  if (s === 'mixed' || d === 'mixed') return { dir: '', warn: true, msg: `${s === 'mixed' ? 'Source' : 'Destination'}에 Azure 대역과 다른 대역이 섞여 있습니다 — 나눠서 넣거나 방향을 직접 고르세요`, nets: true };
   if (s === 'azure' && d === 'azure') return { dir: 'azure-local' };
   if (s === 'azure') return { dir: 'outbound' };
   if (d === 'azure') return { dir: 'inbound' };
-  if (s === 'any' && d === 'any') return { dir: '', warn: true, msg: '원본·대상이 모두 * 라서 방향을 정할 수 없습니다 — 직접 고르세요' };
-  return { dir: '', warn: true, msg: `원본·대상에 Azure 대역(${AZ_NETS.join(', ')})이 없습니다 — 방향을 직접 고르세요` };
+  if (s === 'any' && d === 'any') return { dir: '', warn: true, msg: 'Source·Destination이 모두 * 라서 방향을 정할 수 없습니다 — 직접 고르세요' };
+  return { dir: '', warn: true, msg: 'Source·Destination에 Azure 대역이 없습니다 — 방향을 직접 고르세요', nets: true };
 }
 // 방향 정하는 방식: auto(자동 판별) / dir(방향 직접) / col(컬렉션까지 직접)
 function azSetMode(m) {
@@ -7007,7 +7011,7 @@ function azAutoResolve() {
   if (azResolving) return;
   const dir = azDir(), a = AZ.autoDir || {};
   const head = mode === 'auto'
-    ? (dir ? `🧭 자동 판별: <span class="az-dir">${AZ_DIR_LABEL[dir]}</span>${dir === 'azure-local' ? '' : ` <span style="color:#64748b">(${AZ_DIR_TXT[dir]})</span>`}` : `<span style="color:${a.warn ? '#b45309' : '#64748b'}">${a.warn ? '⚠️ ' : ''}${azEsc(a.msg || '')}</span>`)
+    ? (dir ? `🧭 자동 판별: <span class="az-dir">${AZ_DIR_LABEL[dir]}</span>${dir === 'azure-local' ? '' : ` <span style="color:#64748b">(${AZ_DIR_TXT[dir]})</span>`}` : `<span style="color:${a.warn ? '#b45309' : '#64748b'}">${a.warn ? '⚠️ ' : ''}${azEsc(a.msg || '')}</span>${a.nets ? `<br><span style="font-size:11px;color:#94a3b8" title="${azEsc(AZ_NETS.join(', '))}">Azure 대역: ${azEsc(AZ_NETS.join(', '))}</span>` : ''}`)
     : (dir ? `✋ 방향 직접 선택: <span class="az-dir">${AZ_DIR_LABEL[dir]}</span>${a.dir && a.dir !== dir ? ` <span style="color:#b45309">(자동 판별은 ${AZ_DIR_LABEL[a.dir]})</span>` : ''}` : '✋ 아래에서 방향을 고르세요');
   const links = mode === 'auto' ? '<a onclick="azSetMode(\'dir\')">직접 선택</a>' : '<a onclick="azSetMode(\'auto\')">자동 판별로</a>';
   if (!dir || !AZ.rcgs.length) {
@@ -7156,10 +7160,10 @@ async function azSubmit() {
 }
 
 // ── 겹치는 규칙 ──
-const AZ_REL = { same: ['동일', '같은 규칙이 이미 있습니다'], covered: ['이미 포함됨', '기존 규칙 범위 안에 있습니다'], covers: ['기존 규칙 포함', '새 규칙이 기존 규칙을 포함합니다'], partial: ['일부 겹침', '출발지·목적지·포트 일부가 겹칩니다'] };
+const AZ_REL = { same: ['동일', '같은 규칙이 이미 있습니다'], covered: ['이미 포함됨', '기존 규칙 범위 안에 있습니다'], covers: ['기존 규칙 포함', '새 규칙이 기존 규칙을 포함합니다'], partial: ['일부 겹침', 'Source·Destination·포트 일부가 겹칩니다'] };
 let azOvResolve = null;
 function azOvHtml(list) {
-  return `<table class="sp-table"><thead><tr><th style="text-align:left">관계</th><th style="text-align:left">위치</th><th style="text-align:left">규칙</th><th style="text-align:left">겹치는 원본</th><th style="text-align:left">겹치는 대상</th><th style="text-align:left">겹치는 서비스</th><th style="text-align:left">참고</th></tr></thead><tbody>` +
+  return `<table class="sp-table"><thead><tr><th style="text-align:left">관계</th><th style="text-align:left">위치</th><th style="text-align:left">규칙</th><th style="text-align:left">겹치는 Source</th><th style="text-align:left">겹치는 Destination</th><th style="text-align:left">겹치는 서비스</th><th style="text-align:left">참고</th></tr></thead><tbody>` +
     list.map(o => {
       const [lab, desc] = AZ_REL[o.relation] || [o.relation, ''];
       const deny = o.action === 'Deny';
@@ -7239,7 +7243,7 @@ function azRenderQueue() {
   document.getElementById('azQCount').textContent = `${rows.length}건`;
   const selectable = rows.filter(q => ['pending', 'failed', 'unknown'].includes(q.status));
   const allOn = selectable.length && selectable.every(q => sel.has(q.id));
-  document.getElementById('azQTable').innerHTML = `<thead><tr><th style="width:28px"><input type="checkbox" ${allOn ? 'checked' : ''} onchange="azSelAll(this.checked)" title="대기·실패 항목 전체 선택" /></th><th style="text-align:left">위치</th><th style="text-align:left">이름</th><th style="text-align:left">원본</th><th style="text-align:left">대상</th><th style="text-align:left">서비스</th><th style="text-align:left">상태</th><th></th></tr></thead><tbody>` +
+  document.getElementById('azQTable').innerHTML = `<thead><tr><th style="width:28px"><input type="checkbox" ${allOn ? 'checked' : ''} onchange="azSelAll(this.checked)" title="대기·실패 항목 전체 선택" /></th><th style="text-align:left">위치</th><th style="text-align:left">이름</th><th style="text-align:left">Source</th><th style="text-align:left">Destination</th><th style="text-align:left">서비스</th><th style="text-align:left">상태</th><th></th></tr></thead><tbody>` +
     (rows.length ? rows.map(q => {
       const s = azRuleSummary(q), [lab, cls] = AZ_ST[q.status] || [q.status, 'pending'], can = ['pending', 'failed', 'unknown'].includes(q.status);
       return `<tr${sel.has(q.id) ? ' style="background:#eff6ff"' : ''}>
