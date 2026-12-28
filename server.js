@@ -285,6 +285,12 @@ async function initDB() {
   await pool.query("ALTER TABLE fw_devices ADD COLUMN api_secret TEXT").catch(()=>{});
   await pool.query("ALTER TABLE fw_devices ADD COLUMN api_insecure TINYINT DEFAULT 1").catch(()=>{});
   await pool.query("ALTER TABLE fw_devices ADD COLUMN api_opts TEXT").catch(()=>{});   // SNMP 등 비밀 아닌 연동 옵션(JSON)
+  // 품의서 가져오기 요청 (앱 → gw-collector가 그룹웨어에서 문서를 읽어 결과를 돌려줌)
+  await run(`CREATE TABLE IF NOT EXISTS gw_doc_fetch (
+    id INT AUTO_INCREMENT PRIMARY KEY, doc_id INT NOT NULL, requested_by VARCHAR(100),
+    state VARCHAR(20) DEFAULT 'requested', result MEDIUMTEXT, message TEXT,
+    created_at DATETIME DEFAULT NOW(), finished_at DATETIME
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   // Azure 방화벽 정책 대기열: 입력해 둔 규칙을 서버가 순서대로 Azure에 반영
   await run(`CREATE TABLE IF NOT EXISTS azure_fw_queue (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -1607,6 +1613,64 @@ app.post('/api/gw-run/:runId/status', authMiddleware, async (req, res) => {
     await setSetting('gw_run', JSON.stringify(cur), req.user?.name);
     res.json({ success: true });
   } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+
+// ── 방화벽 정책 요청서 가져오기 (URL/docId/문서번호) ─────────────────────────
+// 1) GW 접수함(방화벽)에 이미 있으면 바로  2) 방화벽 정책요청 목록(메모의 [요청내역])  3) 없으면 gw-collector에 요청
+app.post('/api/gw-doc/lookup', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const q = s(req.body?.q), refresh = !!req.body?.refresh;
+    if (!q) return res.status(400).json({ error: '품의서 URL 또는 문서번호를 입력하세요' });
+    const m = q.match(/docId=(\d+)/i) || q.match(/^(\d{4,})$/);
+    const docId = m ? parseInt(m[1], 10) : null;
+    const fromInbox = r => ({ found: true, source: 'inbox', doc_id: r.doc_id, doc_no: r.doc_no, data: parseJson(r.data, {}), rules: parseJson(r.items, []) });
+    if (docId && !refresh) {
+      const r = await queryOne("SELECT * FROM gw_inbox WHERE doc_id=? AND kind='firewall'", [docId]);
+      if (r && parseJson(r.items, []).length) return res.json(fromInbox(r));
+      const f = await queryOne("SELECT * FROM gw_doc_fetch WHERE doc_id=? AND state='done' AND finished_at > NOW() - INTERVAL 1 DAY ORDER BY id DESC LIMIT 1", [docId]);
+      if (f) { const x = parseJson(f.result, {}); if (x.rules?.length) return res.json({ found: true, source: 'gw', doc_id: docId, doc_no: x.doc_no, data: x, rules: x.rules }); }
+    }
+    if (!docId) {
+      const r = await queryOne("SELECT * FROM gw_inbox WHERE doc_no=? AND kind='firewall' ORDER BY id DESC LIMIT 1", [q]);
+      if (r) return res.json(fromInbox(r));
+      const f = await queryOne('SELECT * FROM firewall_requests WHERE doc=? ORDER BY id DESC LIMIT 1', [q]);
+      if (f) return res.json({ found: true, source: 'firewall', doc_no: f.doc, data: { title: f.title, dept: f.dept, requester: f.requester, period_from: f.period_from, period_to: f.period_to }, memo: f.memo || '' });
+      return res.status(404).json({ error: '그 문서번호를 GW 접수함·방화벽 정책요청에서 찾지 못했습니다 — 품의서 URL(docId가 들어간 주소)을 넣으면 그룹웨어에서 직접 읽어 옵니다' });
+    }
+    // gw-collector에 요청 (같은 문서 요청이 진행 중이면 그것을 사용)
+    const cur = await queryOne("SELECT * FROM gw_doc_fetch WHERE doc_id=? AND state IN ('requested','running') AND created_at > NOW() - INTERVAL 10 MINUTE ORDER BY id DESC LIMIT 1", [docId]);
+    if (cur) return res.json({ found: false, fetch_id: cur.id, state: cur.state, doc_id: docId });
+    const ins = await dbRun('INSERT INTO gw_doc_fetch (doc_id, requested_by) VALUES (?,?)', [docId, req.user?.name || req.user?.username]);
+    res.json({ found: false, fetch_id: ins.insertId, state: 'requested', doc_id: docId });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/api/gw-doc/fetch/:id', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const f = await queryOne('SELECT * FROM gw_doc_fetch WHERE id=?', [req.params.id]);
+    if (!f) return res.status(404).json({ error: '요청을 찾을 수 없습니다' });
+    const x = parseJson(f.result, null);
+    res.json({ id: f.id, state: f.state, message: f.message, doc_id: f.doc_id, created_at: f.created_at,
+      ...(f.state === 'done' && x ? { found: true, source: 'gw', doc_no: x.doc_no, data: x, rules: x.rules || [] } : {}) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// gw-collector: 다음 요청 받기 / 결과 보내기
+app.get('/api/gw-doc/fetch-next', authMiddleware, async (req, res) => {
+  if (!isBot(req)) return res.status(403).json({ error: '수집 계정만 가능합니다' });
+  try {
+    const f = await queryOne("SELECT * FROM gw_doc_fetch WHERE state='requested' AND created_at > NOW() - INTERVAL 30 MINUTE ORDER BY id LIMIT 1");
+    if (!f) return res.json({});
+    await dbRun("UPDATE gw_doc_fetch SET state='running' WHERE id=?", [f.id]);
+    res.json({ id: f.id, doc_id: f.doc_id });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/gw-doc/fetch/:id/result', authMiddleware, async (req, res) => {
+  if (!isBot(req)) return res.status(403).json({ error: '수집 계정만 가능합니다' });
+  try {
+    const { ok, result, message } = req.body || {};
+    await dbRun('UPDATE gw_doc_fetch SET state=?, result=?, message=?, finished_at=NOW() WHERE id=?', [ok ? 'done' : 'error', ok ? JSON.stringify(result || {}) : null, s(message).slice(0, 1000), req.params.id]);
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // ── 그룹웨어 접수함 API ──────────────────────────────

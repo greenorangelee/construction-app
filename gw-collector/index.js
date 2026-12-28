@@ -618,14 +618,46 @@ async function handleRunRequest(app, req) {
   }
 }
 
+// ── 앱의 '품의서 가져오기' 요청 (Azure 정책 탭에서 URL로 요청) ──────────────
+async function checkDocFetch(app) {
+  if (!CFG.appUser) return null;
+  try { const r = await app.call('GET', '/api/gw-doc/fetch-next'); return r && r.id ? r : null; } catch { return null; }
+}
+async function handleDocFetch(app, req) {
+  log(`[DOC] 품의서 가져오기 요청 docId=${req.doc_id}`);
+  let lastErr = null;
+  const accounts = await getGwAccounts(app).catch(e => { lastErr = e; return []; });
+  for (const acc of accounts) {
+    const rj = rejected.get(acc.id);
+    if (rj && rj.version === lastCredVersion && Date.now() - rj.at < 60 * 60e3) continue;   // 최근 로그인 거부 계정은 건너뜀
+    const gw = new Groupware(acc);
+    try {
+      await gw.open();
+      const v = await gw.view(req.doc_id);
+      if (!v.docNo && !v.title && !v.fwRules.length) throw new Error('문서 내용을 읽지 못했습니다 (이 계정에 열람 권한이 없을 수 있음)');
+      await app.call('POST', `/api/gw-doc/fetch/${req.id}/result`, { ok: true, result: {
+        doc_id: req.doc_id, doc_no: v.docNo, title: v.title, dept: v.dept, requester: v.writer, date: v.date,
+        purpose: v.purpose, period_from: v.periodFrom, period_to: v.periodTo, rules: v.fwRules, memo: v.memo } });
+      log(`[DOC] ${v.docNo || req.doc_id} 요청내역 ${v.fwRules.length}줄 전달 (계정 ${acc.id})`);
+      return;
+    } catch (e) {
+      lastErr = e;
+      if (e.loginRejected) rejected.set(acc.id, { at: Date.now(), version: lastCredVersion });
+      log(`[DOC] ${acc.id}로 읽기 실패: ${e.message.split('\n')[0]}`);
+    } finally { await gw.close(); }
+  }
+  await app.call('POST', `/api/gw-doc/fetch/${req.id}/result`, { ok: false, message: (lastErr?.message || '사용할 그룹웨어 계정이 없습니다').split('\n')[0].slice(0, 400) }).catch(() => {});
+}
+
 // 다음 정기 실행까지 기다리는 동안: 15초마다 '지금 검색' 요청 확인, 5분마다 계정 변경 확인
 async function waitWithPolling(minutes, { breakOnCredChange = false } = {}) {
   const app = new App(), until = Date.now() + minutes * 60e3, before = lastCredVersion;
   let nextCredCheck = Date.now() + 5 * 60e3;
   while (Date.now() < until) {
-    await new Promise(r => setTimeout(r, Math.min(15e3, Math.max(0, until - Date.now()))));
+    await new Promise(r => setTimeout(r, Math.min(10e3, Math.max(0, until - Date.now()))));
     const req = await checkRunRequest(app);
     if (req) await handleRunRequest(app, req);
+    for (let i = 0; i < 5; i++) { const d = await checkDocFetch(app); if (!d) break; await handleDocFetch(app, d); }
     if (breakOnCredChange && Date.now() >= nextCredCheck) {
       nextCredCheck = Date.now() + 5 * 60e3;
       const v = await credVersionNow(app);

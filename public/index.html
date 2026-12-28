@@ -555,6 +555,11 @@
     .az-combo input { flex:1; min-width:0; border:none; padding:7px 10px; font-size:13px; font-family:inherit; outline:none; }
     .az-combo-hint { flex:1; padding:7px 10px; font-size:12px; color:#9ca3af; }
     .az-dir { display:inline-block; font-weight:700; padding:1px 8px; border-radius:9px; background:#dbeafe; color:#1d4ed8; }
+    .az-docrow-az td { background:#fffbeb; }
+    .az-tok-az { background:#dbeafe; color:#1e40af; border-radius:4px; padding:0 3px; font-weight:700; }
+    .az-tok-bad { background:#fee2e2; color:#b91c1c; border-radius:4px; padding:0 3px; }
+    .az-doc-t code { font-size:11.5px; }
+    .az-doc-t td { font-size:12px; vertical-align:top; }
     .az-apply { display:flex; align-items:center; gap:8px; flex-wrap:wrap; border-top:1px solid #f3f4f6; margin-top:10px; padding-top:10px; }
     .sp-cards { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
     @media (max-width: 1000px) { .sp-cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
@@ -4475,6 +4480,13 @@
       <button class="btn btn-outline btn-sm az-admin" style="margin-left:auto" onclick="azGoSettings()" title="설정 탭의 Azure 연결로 이동">⚙️ Azure 연결 설정</button>
     </div>
 
+    <div class="sp-box" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-left:4px solid #0078d4">
+      <b style="font-size:13.5px;white-space:nowrap">📄 방화벽 정책 요청서로 추가</b>
+      <input id="azDocQ" placeholder="그룹웨어 품의서 URL (docId=…) 또는 문서번호" style="padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:1;min-width:280px" onkeydown="if(event.key==='Enter')azDocLookup()" />
+      <button class="btn btn-primary btn-sm" onclick="azDocLookup()">불러오기</button>
+      <span id="azDocStatus" style="font-size:12px;color:#6b7280;width:100%"></span>
+    </div>
+
     <div class="az-layout">
       <!-- 규칙 추가 (Azure 포털 '네트워크 규칙 추가'와 같은 순서) -->
       <div class="sp-box az-blade">
@@ -4552,6 +4564,24 @@
             <button class="btn btn-primary az-admin" onclick="azApply()">▶ 선택 항목 Azure에 적용</button>
           </span>
         </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Azure: 방화벽 정책 요청서 → 대기열 -->
+<div class="modal-overlay" id="azDocModal">
+  <div class="modal" style="max-width:1200px;width:96vw">
+    <div class="modal-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div><div class="modal-title" id="azDocTitle">📄 방화벽 정책 요청서</div><div id="azDocSub" style="font-size:12px;color:#6b7280;margin-top:2px"></div></div>
+      <button class="modal-close" onclick="closeModal('azDocModal')">✕</button>
+    </div>
+    <div class="modal-body" id="azDocBody" style="max-height:70vh;overflow:auto"></div>
+    <div class="modal-footer" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <span id="azDocSel" style="font-size:12px;color:#6b7280"></span>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-outline" onclick="closeModal('azDocModal')">닫기</button>
+        <button class="btn btn-primary" onclick="azDocAddSelected()" id="azDocAddBtn">＋ 선택한 규칙 대기열에 추가</button>
       </div>
     </div>
   </div>
@@ -7164,6 +7194,175 @@ async function azSubmit() {
     document.getElementById('azName').focus();
     azLoadQueue();
   } catch (e) { alert(e.message); }
+}
+
+
+// ── 📄 방화벽 정책 요청서 → Azure 관련 규칙만 골라 대기열로 ─────────────────
+const AZ_DOC = { doc: null, cands: [], poll: null };
+// 칸 글자 → 주소 목록 (공백으로 이어 쓴 IP도 나눔, '10.1.1.1 ~ 10.1.1.5' 범위는 유지)
+function azAddrSplit(text) {
+  const norm = String(text || '').replace(/\r/g, '').replace(/\s*([~])\s*/g, '$1').replace(/(\d)\s+-\s+(\d)/g, '$1-$2');
+  const out = [];
+  for (const piece of norm.split(/[,;\n]+|\s+\/\s+/).map(x => x.trim()).filter(Boolean)) {
+    const parts = piece.split(/\s+/);
+    if (parts.length > 1 && parts.every(p => FWA.parseAddr(p))) out.push(...parts); else out.push(piece);
+  }
+  return out;
+}
+// 주소 하나 분류: azure / ext(외부 IP) / any / fqdn / mixed(Azure 일부 포함) / bad(해석 불가)
+function azAddrKind(txt) {
+  const a = FWA.parseAddr(txt);
+  if (!a) return 'bad';
+  if (a.any) return 'any';
+  if (a.domain) return 'fqdn';
+  if (AZ_NET_R.some(n => a.from >= n.from && a.to <= n.to)) return 'azure';
+  if (AZ_NET_R.some(n => a.from <= n.to && n.from <= a.to)) return 'mixed';
+  return 'ext';
+}
+// 포트 칸 → { TCP:[...], UDP:[...] } / { Any:['*'] } / { ICMP:['*'] } — 프로토콜이 안 적힌 포트는 TCP
+function azPortGroups(portText) {
+  const g = {}, add = (p, v) => { (g[p] ||= []).push(v); };
+  const txt = String(portText || '').replace(/\([^)]*\)/g, ' ').trim();
+  if (!txt) return {};   // 포트가 비어 있으면 규칙을 만들지 않음 (Any로 열지 않도록)
+  if (/^(any|all|\*|전체)$/i.test(txt)) return { Any: ['*'] };
+  for (const raw of txt.split(/[,;\n]+|\s{2,}/).map(x => x.trim()).filter(Boolean)) {
+    if (/^(any|all|\*|전체)$/i.test(raw)) return { Any: ['*'] };
+    if (/icmp|ping/i.test(raw) && !/\d/.test(raw)) { add('ICMP', '*'); continue; }
+    let proto = (raw.match(/\b(tcp|udp)\b/i) || [])[1];
+    const m = raw.replace(/\b(tcp|udp)\b/ig, ' ').match(/(\d{1,5})(?:\s*[-~]\s*(\d{1,5}))?/);
+    if (!m) continue;
+    const port = m[2] ? `${m[1]}-${m[2]}` : m[1];
+    if (/^(tcp\/udp|udp\/tcp)/i.test(raw.replace(/\s/g, '')) || /tcp.*udp|udp.*tcp/i.test(raw)) { add('TCP', port); add('UDP', port); continue; }
+    add(proto ? proto.toUpperCase() : 'TCP', port);
+  }
+  if (g.Any) return { Any: ['*'] };
+  return g;
+}
+// Azure 규칙 형식으로: 범위는 a.b.c.d-e.f.g.h, any는 *
+function azAzureAddr(t) {
+  const a = FWA.parseAddr(t);
+  if (!a || a.domain) return t;
+  if (a.any) return '*';
+  if (a.bits != null || a.from === a.to) return a.bits != null && a.bits < 32 ? `${FWA.n2ip(a.from)}/${a.bits}` : FWA.n2ip(a.from);
+  return `${FWA.n2ip(a.from)}-${FWA.n2ip(a.to)}`;
+}
+function azAsciiDoc(docNo) { const x = String(docNo || '').replace(/[^\x21-\x7E]+/g, '').replace(/^[-_.]+/, ''); return x ? 'FW-' + x : 'FW-REQ'; }
+function azDocCandidates(rules, docNo) {
+  const rows = [], cands = [];
+  rules.forEach((r, i) => {
+    const src = azAddrSplit(r.src).map(t => ({ t, k: azAddrKind(t) })), dst = azAddrSplit(r.dst).map(t => ({ t, k: azAddrKind(t) }));
+    const azRow = [...src, ...dst].some(x => x.k === 'azure' || x.k === 'mixed');
+    rows.push({ no: i + 1, r, src, dst, az: azRow });
+    if (!azRow) return;
+    const warns = [];
+    const bad = [...src, ...dst].filter(x => x.k === 'bad').map(x => x.t);
+    if (bad.length) warns.push(`IP로 읽을 수 없어 뺐음: ${bad.join(', ')}`);
+    const mixed = [...src, ...dst].filter(x => x.k === 'mixed').map(x => x.t);
+    if (mixed.length) warns.push(`Azure 대역과 외부가 섞인 대역: ${mixed.join(', ')} (Azure 쪽으로 처리)`);
+    if (r.srcPort && !/^(any|all|\*|-|전체)?$/i.test(String(r.srcPort).trim())) warns.push(`출발지 포트(${r.srcPort})는 Azure 규칙에 넣지 않음`);
+    const pick = (list, kinds) => [...new Set(list.filter(x => kinds.includes(x.k)).map(x => azAzureAddr(x.t)))];
+    const sAz = pick(src, ['azure', 'mixed']), sEx = pick(src, ['ext', 'any']), dAz = pick(dst, ['azure', 'mixed']), dEx = pick(dst, ['ext', 'any']), dFq = pick(dst, ['fqdn']);
+    const combos = [];
+    if (sAz.length && dAz.length) combos.push({ dir: 'azure-local', s: sAz, d: dAz, dt: 'ip' });
+    if (sAz.length && dEx.length) combos.push({ dir: 'outbound', s: sAz, d: dEx, dt: 'ip' });
+    if (sAz.length && dFq.length) combos.push({ dir: 'outbound', s: sAz, d: dFq, dt: 'fqdn', warn: 'FQDN 대상은 Azure Firewall DNS 프록시가 필요합니다' });
+    if (sEx.length && dAz.length) combos.push({ dir: 'inbound', s: sEx, d: dAz, dt: 'ip' });
+    const pg = azPortGroups(r.dstPort);
+    const list = [];
+    for (const c of combos) for (const [proto, ports] of Object.entries(pg)) list.push({ ...c, proto, ports: [...new Set(ports)] });
+    list.forEach((c, j) => {
+      const sfx = list.length > 1 ? `-${String.fromCharCode(97 + j)}` : '';
+      cands.push({ key: `${i}-${j}`, rowNo: i + 1, on: true, name: `${azAsciiDoc(docNo)}-R${i + 1}${sfx}`, desc: [docNo, r.desc].filter(Boolean).join(' · ').slice(0, 140),
+        dir: c.dir, src: c.s, dst: c.d, dstType: c.dt, proto: c.proto, ports: c.ports, warns: [...warns, ...(c.warn ? [c.warn] : [])] });
+    });
+    if (!list.length) rows[rows.length - 1].note = !Object.keys(pg).length ? '목적지 포트가 비어 있어 규칙을 만들지 않음' : '만들 규칙 없음 (상대쪽 주소를 IP로 읽을 수 없음)';
+  });
+  return { rows, cands };
+}
+async function azDocLookup(refresh) {
+  const q = document.getElementById('azDocQ').value.trim(), st = document.getElementById('azDocStatus');
+  if (!q) { alert('품의서 URL 또는 문서번호를 입력하세요'); return; }
+  if (!AZ.policy) { alert('위에서 Azure 방화벽 정책을 먼저 선택하세요'); return; }
+  if (AZ_DOC.poll) { clearInterval(AZ_DOC.poll); AZ_DOC.poll = null; }
+  st.textContent = '찾는 중…';
+  try {
+    const r = await api('POST', '/api/gw-doc/lookup', { q, refresh: !!refresh });
+    if (r.found) { st.textContent = ''; azDocShow(r); return; }
+    const t0 = Date.now();
+    st.innerHTML = '⏳ gw-bot이 그룹웨어에서 품의서를 읽는 중입니다… (보통 30초~1분)';
+    AZ_DOC.poll = setInterval(async () => {
+      try {
+        const f = await api('GET', `/api/gw-doc/fetch/${r.fetch_id}`);
+        const sec = Math.round((Date.now() - t0) / 1000);
+        if (f.state === 'done' && f.found) { clearInterval(AZ_DOC.poll); AZ_DOC.poll = null; st.textContent = ''; azDocShow(f); return; }
+        if (f.state === 'error') { clearInterval(AZ_DOC.poll); AZ_DOC.poll = null; st.innerHTML = `<span style="color:#b91c1c">❌ 품의서를 읽지 못했습니다: ${azEsc(f.message || '')}</span>`; return; }
+        if (sec > 180) { clearInterval(AZ_DOC.poll); AZ_DOC.poll = null; st.innerHTML = '<span style="color:#b91c1c">❌ 3분 동안 응답이 없습니다 — gw-bot 컨테이너가 실행 중이고 최신 버전인지 확인하세요</span>'; return; }
+        st.innerHTML = `⏳ gw-bot이 그룹웨어에서 품의서를 읽는 중입니다… ${f.state === 'running' ? '(읽는 중)' : '(대기 중)'} ${sec}초`;
+      } catch (e) { clearInterval(AZ_DOC.poll); AZ_DOC.poll = null; st.textContent = '오류: ' + e.message; }
+    }, 3000);
+  } catch (e) { st.innerHTML = `<span style="color:#b91c1c">${azEsc(e.message)}</span>`; }
+}
+function azDocShow(r) {
+  const d = r.data || {}, rules = r.rules && r.rules.length ? r.rules : FWA.rulesFromMemo(r.memo || d.memo || '');
+  const docNo = r.doc_no || d.doc_no || d.doc || '';
+  AZ_DOC.doc = { ...r, docNo };
+  const { rows, cands } = azDocCandidates(rules, docNo);
+  AZ_DOC.cands = cands;
+  document.getElementById('azDocTitle').textContent = `📄 ${docNo || '방화벽 정책 요청서'} ${d.title ? '— ' + d.title : ''}`;
+  document.getElementById('azDocSub').innerHTML = [d.dept && azEsc(d.dept), d.requester && azEsc(d.requester), (d.period_from || d.period_to) && `기간 ${azEsc(d.period_from || '')} ~ ${azEsc(d.period_to || '')}`,
+    { inbox: 'GW 접수함에서', firewall: '방화벽 정책요청 목록에서', gw: '그룹웨어에서 직접' }[r.source] + ' 불러옴',
+    r.source !== 'gw' && r.doc_id ? `<a style="color:#0078d4;cursor:pointer;text-decoration:underline" onclick="closeModal('azDocModal');azDocLookup(true)">그룹웨어에서 다시 읽기</a>` : ''].filter(Boolean).join(' · ');
+  const tokHtml = list => list.map(x => x.k === 'azure' || x.k === 'mixed' ? `<span class="az-tok-az" title="Azure 대역${x.k === 'mixed' ? ' (일부)' : ''}">${azEsc(x.t)}</span>` : x.k === 'bad' ? `<span class="az-tok-bad" title="IP로 읽을 수 없음">${azEsc(x.t)}</span>` : azEsc(x.t)).join('<br>');
+  const azCnt = rows.filter(x => x.az).length;
+  let html = `<div class="sp-box-title" style="margin-bottom:6px">요청 내역 <span style="font-size:12px;font-weight:400;color:#6b7280">${rows.length}줄 중 <b style="color:#b45309">Azure 관련 ${azCnt}줄</b> (노란색) · <span class="az-tok-az">파란 글씨</span> = Azure 대역</span></div>
+    <table class="sp-table az-doc-t"><thead><tr><th>#</th><th style="text-align:left">출발지</th><th style="text-align:left">출발지 포트</th><th style="text-align:left">목적지</th><th style="text-align:left">목적지 포트</th><th style="text-align:left">용도</th><th style="text-align:left">판단</th></tr></thead><tbody>
+    ${rows.length ? rows.map(x => `<tr class="${x.az ? 'az-docrow-az' : ''}"><td style="color:#9ca3af">${x.no}</td><td class="l"><code>${tokHtml(x.src)}</code></td><td class="l">${azEsc(x.r.srcPort || '')}</td><td class="l"><code>${tokHtml(x.dst)}</code></td><td class="l"><b>${azEsc(x.r.dstPort || '')}</b></td><td class="l" style="color:#6b7280">${azEsc(x.r.desc || '')}</td>
+      <td class="l">${x.az ? `<span class="az-st az-st-unknown">☁️ Azure</span>${x.note ? `<div style="font-size:10.5px;color:#b91c1c">${azEsc(x.note)}</div>` : ''}` : '<span style="color:#9ca3af;font-size:11px">Azure 무관</span>'}</td></tr>`).join('') : '<tr><td colspan="7" style="padding:16px;text-align:center;color:#9ca3af">요청 내역 표를 찾지 못했습니다</td></tr>'}
+    </tbody></table>`;
+  html += `<div class="sp-box-title" style="margin:16px 0 6px">대기열에 넣을 Azure 규칙 <span style="font-size:12px;font-weight:400;color:#6b7280">${cands.length}개 · 포트에 프로토콜이 없으면 TCP · 프로토콜이 다르면 규칙을 나눔 · 이름·방향은 고칠 수 있음</span></div>`;
+  html += cands.length ? `<table class="sp-table az-doc-t" id="azDocCandT"></table>` : '<div style="padding:16px;text-align:center;color:#9ca3af">Azure 대역이 들어간 요청이 없습니다</div>';
+  document.getElementById('azDocBody').innerHTML = html;
+  azDocRenderCands();
+  document.getElementById('azDocAddBtn').style.display = cands.length ? '' : 'none';
+  openModal('azDocModal');
+}
+function azDocRenderCands() {
+  const tb = document.getElementById('azDocCandT'); if (!tb) return;
+  const cands = AZ_DOC.cands, allOn = cands.length && cands.every(c => c.on);
+  tb.innerHTML = `<thead><tr><th style="width:28px"><input type="checkbox" ${allOn ? 'checked' : ''} onchange="AZ_DOC.cands.forEach(c=>c.on=this.checked);azDocRenderCands()" /></th><th>요청#</th><th style="text-align:left">이름</th><th style="text-align:left">방향 → 규칙 컬렉션</th><th style="text-align:left">Source</th><th style="text-align:left">Destination</th><th style="text-align:left">서비스</th><th style="text-align:left">참고</th></tr></thead><tbody>` +
+    cands.map((c, i) => {
+      const hit = azFindCollection('network', c.dir);
+      return `<tr${c.on ? '' : ' style="opacity:.45"'}><td><input type="checkbox" ${c.on ? 'checked' : ''} onchange="AZ_DOC.cands[${i}].on=this.checked;azDocRenderCands()" /></td>
+        <td style="color:#9ca3af">${c.rowNo}</td>
+        <td class="l"><input value="${azEsc(c.name)}" oninput="AZ_DOC.cands[${i}].name=this.value" style="padding:4px 6px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;width:150px" /></td>
+        <td class="l"><select onchange="AZ_DOC.cands[${i}].dir=this.value;azDocRenderCands()" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px">${Object.entries(AZ_DIR_LABEL).map(([k, l]) => `<option value="${k}" ${k === c.dir ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <div style="font-size:10.5px;color:${hit ? '#64748b' : '#b91c1c'}">${hit ? azEsc(hit.c.name) : '⚠️ 컬렉션 없음'}</div></td>
+        <td class="l"><code>${c.src.map(azEsc).join('<br>')}</code></td>
+        <td class="l"><code>${c.dst.map(azEsc).join('<br>')}</code>${c.dstType === 'fqdn' ? '<div style="font-size:10px;color:#9ca3af">FQDN</div>' : ''}</td>
+        <td class="l" style="white-space:nowrap"><b>${azEsc(c.proto)} ${azEsc(c.ports.join(','))}</b></td>
+        <td class="l" style="font-size:11px;color:#b45309;max-width:240px">${c.warns.map(azEsc).join('<br>')}</td></tr>`;
+    }).join('') + '</tbody>';
+  const n = cands.filter(c => c.on).length;
+  document.getElementById('azDocSel').textContent = `${n}개 선택 · 정책: ${AZ.policy?.name || '-'}`;
+}
+async function azDocAddSelected() {
+  const list = AZ_DOC.cands.filter(c => c.on);
+  if (!list.length) { alert('추가할 규칙을 선택하세요'); return; }
+  const btn = document.getElementById('azDocAddBtn'); btn.disabled = true;
+  const ok = [], fail = []; let ovs = 0;
+  for (const c of list) {
+    const hit = azFindCollection('network', c.dir);
+    if (!hit) { fail.push(`${c.name}: ${AZ_DIR_LABEL[c.dir]} 규칙 컬렉션을 찾지 못함`); continue; }
+    try {
+      const r = await api('POST', '/api/azure/queue', { policy_id: AZ.policy.id, policy_name: AZ.policy.name, rcg_name: hit.g.name, collection_name: hit.c.name, rule_type: 'network',
+        form: { name: c.name, description: c.desc, source_type: 'ip', source: c.src.join(','), dest_type: c.dstType, dest: c.dst.join(','), protocols: [c.proto], ports: c.ports.join(',') } });
+      ok.push(c.name); if (r.overlaps) ovs++;
+    } catch (e) { fail.push(`${c.name}: ${e.message}`); }
+  }
+  btn.disabled = false;
+  alert(`대기열에 ${ok.length}개 추가했습니다${ovs ? `\n⚠️ 그중 ${ovs}개는 기존 규칙과 겹칩니다 (대기열의 ⚠️ 배지 확인)` : ''}${fail.length ? `\n\n❌ 실패 ${fail.length}개\n` + fail.join('\n') : ''}`);
+  if (ok.length) { closeModal('azDocModal'); document.getElementById('azDocQ').value = ''; }
+  azLoadQueue();
 }
 
 // ── 겹치는 규칙 ──
