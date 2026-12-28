@@ -304,6 +304,7 @@ async function initDB() {
   // 서버가 적용 도중 재시작됐으면 '확인 필요'로 표시 (Azure에는 반영됐을 수도 있음)
   await pool.query("ALTER TABLE azure_fw_queue ADD COLUMN overlap TEXT").catch(()=>{});
   await pool.query("ALTER TABLE azure_fw_queue MODIFY COLUMN overlap MEDIUMTEXT").catch(()=>{});
+  await pool.query("ALTER TABLE azure_fw_queue ADD COLUMN op VARCHAR(20) DEFAULT 'add'").catch(()=>{});   // add: 새 규칙 / merge: 기존 규칙에 포트 추가
   await pool.query("UPDATE azure_fw_queue SET status='unknown', error='적용 중 서버가 재시작됨 — Azure 포털에서 반영 여부를 확인하세요' WHERE status IN ('applying','waiting')").catch(()=>{});
   await run(`CREATE TABLE IF NOT EXISTS fw_networks (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -922,6 +923,63 @@ app.post('/api/azure/overlap', authMiddleware, requireWrite, async (req, res) =>
 });
 const azOverlapSummary = list => list.length ? JSON.stringify({ count: list.length, worst: list[0].relation, top: list.slice(0, 10) }) : null;
 
+
+// ── Source·Destination이 완전히 같은 기존 규칙 찾기 (포트만 추가하면 되는 경우) ──
+function azEndpointKey(list, groups, fqdns) {
+  const norm = v => { const t = azAddrTok(v); return t.any ? '*' : t.r ? `${t.r[0]}-${t.r[1]}` : t.s; };
+  return [...(list || []).map(norm), ...(groups || []).map(g => 'ipg:' + String(g).toLowerCase()), ...(fqdns || []).map(f => 'fqdn:' + String(f).toLowerCase())].sort().join('|');
+}
+const azProtoKey = r => [...new Set((r.ipProtocols || []).flatMap(p => /^any$/i.test(p) ? AZ_PROTO_ALL : [String(p).toUpperCase()]))].sort().join('|');
+// 새 포트 중 기존 포트 범위에 이미 들어 있는 것은 빼고 나머지
+function azPortsToAdd(have, want) {
+  const toks = azPortToks(have);
+  if (toks.some(x => x.any)) return [];
+  return want.filter(p => { const t = azPortToks([p])[0]; if (t.any) return true; return !toks.some(h => h.r && t.r && h.r[0] <= t.r[0] && t.r[1] <= h.r[1]); });
+}
+async function azFindSameEndpoints(policyId, rule) {
+  if (rule.ruleType !== 'NetworkRule') return [];
+  const sk = azEndpointKey(rule.sourceAddresses, rule.sourceIpGroups), dk = azEndpointKey(rule.destinationAddresses, rule.destinationIpGroups, rule.destinationFqdns), pk = azProtoKey(rule);
+  const out = [];
+  for (const g of await azRcgRaw(policyId)) for (const c of g.properties?.ruleCollections || []) {
+    if (c.ruleCollectionType === 'FirewallPolicyNatRuleCollection') continue;
+    for (const r of c.rules || []) {
+      if (r.ruleType !== 'NetworkRule') continue;
+      if (azEndpointKey(r.sourceAddresses, r.sourceIpGroups) !== sk || azEndpointKey(r.destinationAddresses, r.destinationIpGroups, r.destinationFqdns) !== dk) continue;
+      out.push({ where: 'azure', rcg: g.name, collection: c.name, action: c.action?.type || '', rule: r.name, protocols: r.ipProtocols || [], ports: r.destinationPorts || [],
+        same_proto: azProtoKey(r) === pk, add_ports: azPortsToAdd(r.destinationPorts || [], rule.destinationPorts || []) });
+    }
+  }
+  const qs = await queryAll("SELECT id, rcg_name, collection_name, rule, op FROM azure_fw_queue WHERE policy_id=? AND status IN ('pending','failed','unknown')", [policyId]);
+  for (const q of qs) {
+    if (q.op === 'merge') continue;
+    let r; try { r = JSON.parse(q.rule); } catch (e) { continue; }
+    if (r.ruleType !== 'NetworkRule' || azEndpointKey(r.sourceAddresses, r.sourceIpGroups) !== sk || azEndpointKey(r.destinationAddresses, r.destinationIpGroups, r.destinationFqdns) !== dk) continue;
+    out.push({ where: 'queue', queue_id: q.id, rcg: q.rcg_name, collection: q.collection_name, rule: r.name, protocols: r.ipProtocols || [], ports: r.destinationPorts || [],
+      same_proto: azProtoKey(r) === pk, add_ports: azPortsToAdd(r.destinationPorts || [], rule.destinationPorts || []) });
+  }
+  return out.sort((a, b) => (b.same_proto - a.same_proto) || (a.where === 'azure' ? -1 : 1));
+}
+app.post('/api/azure/same-endpoints', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (!/\/firewallPolicies\//i.test(s(b.policy_id))) return res.status(400).json({ error: '정책을 선택하세요' });
+    const rule = azBuildRule(b.rule_type, b.form || {});
+    res.json({ matches: await azFindSameEndpoints(b.policy_id, rule) });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+// 대기열에 있는(아직 적용 안 한) 규칙에 포트 추가
+app.post('/api/azure/queue/:id/add-ports', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const q = await queryOne('SELECT * FROM azure_fw_queue WHERE id=?', [req.params.id]);
+    if (!q || !['pending', 'failed', 'unknown'].includes(q.status)) return res.status(400).json({ error: '대기·실패 상태 항목에만 포트를 추가할 수 있습니다' });
+    const r = JSON.parse(q.rule);
+    const add = azPortsToAdd(r.destinationPorts || [], azSplit(req.body?.ports).filter(p => AZ_PORT_RE.test(p)));
+    r.destinationPorts = [...(r.destinationPorts || []), ...add];
+    await dbRun("UPDATE azure_fw_queue SET rule=?, status='pending', error=NULL WHERE id=?", [JSON.stringify(r), q.id]);
+    res.json({ added: add, ports: r.destinationPorts });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ── 대기열 ──
 const AZ_PORT_RE = /^(\*|\d{1,5}(-\d{1,5})?)$/;
 function azSplit(v) { return (Array.isArray(v) ? v : String(v || '').split(/[\s,;]+/)).map(x => String(x).trim()).filter(Boolean); }
@@ -970,7 +1028,22 @@ app.post('/api/azure/queue', authMiddleware, requireWrite, async (req, res) => {
     const b = req.body || {};
     if (!s(b.policy_id) || !s(b.rcg_name) || !s(b.collection_name)) return res.status(400).json({ error: '정책·규칙 컬렉션 그룹·규칙 컬렉션을 선택하세요' });
     const rule = azBuildRule(b.rule_type, b.form || {});
-    const dup = await queryOne("SELECT id FROM azure_fw_queue WHERE policy_id=? AND rcg_name=? AND collection_name=? AND rule_name=? AND status IN ('pending','waiting','applying','failed','unknown')", [b.policy_id, b.rcg_name, b.collection_name, rule.name]);
+    if (b.op === 'merge') {
+      // 기존 규칙(b.target_rule)에 포트만 추가: 같은 대상에 대기 중인 포트 추가가 있으면 거기에 합침
+      const target = s(b.target_rule); if (!target) return res.status(400).json({ error: '포트를 추가할 기존 규칙이 없습니다' });
+      const m = { ruleType: 'NetworkRule', mergeInto: target, name: target, description: rule.description, sourceAddresses: rule.sourceAddresses, sourceIpGroups: rule.sourceIpGroups,
+        destinationAddresses: rule.destinationAddresses, destinationIpGroups: rule.destinationIpGroups, destinationFqdns: rule.destinationFqdns, ipProtocols: rule.ipProtocols, addPorts: rule.destinationPorts };
+      const ex = await queryOne("SELECT * FROM azure_fw_queue WHERE policy_id=? AND rcg_name=? AND collection_name=? AND rule_name=? AND op='merge' AND status IN ('pending','failed','unknown')", [b.policy_id, b.rcg_name, b.collection_name, target]);
+      if (ex) {
+        const er = JSON.parse(ex.rule); er.addPorts = [...new Set([...(er.addPorts || []), ...m.addPorts])];
+        await dbRun("UPDATE azure_fw_queue SET rule=?, status='pending', error=NULL WHERE id=?", [JSON.stringify(er), ex.id]);
+        return res.json({ id: ex.id, merged_into_queue: true, rule: er, overlaps: 0 });
+      }
+      const r = await dbRun("INSERT INTO azure_fw_queue (policy_id, policy_name, rcg_name, collection_name, rule_type, rule_name, rule, created_by, op) VALUES (?,?,?,?,?,?,?,?,'merge')",
+        [s(b.policy_id), s(b.policy_name), s(b.rcg_name), s(b.collection_name), 'network', target, JSON.stringify(m), req.user?.name || req.user?.username]);
+      return res.json({ id: r.insertId, rule: m, overlaps: 0 });
+    }
+    const dup = await queryOne("SELECT id FROM azure_fw_queue WHERE policy_id=? AND rcg_name=? AND collection_name=? AND rule_name=? AND op<>'merge' AND status IN ('pending','waiting','applying','failed','unknown')", [b.policy_id, b.rcg_name, b.collection_name, rule.name]);
     if (dup) return res.status(400).json({ error: `대기열에 같은 이름(${rule.name})의 규칙이 이미 있습니다` });
     const ov = await azFindOverlaps(s(b.policy_id), rule).catch(() => []);
     const r = await dbRun('INSERT INTO azure_fw_queue (policy_id, policy_name, rcg_name, collection_name, rule_type, rule_name, rule, created_by, overlap) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -1011,7 +1084,13 @@ const azJob = (() => {
     const g = await azure.req('GET', `${policy_id}/ruleCollectionGroups/${encodeURIComponent(rcg_name)}?${azVer}`, { raw: true });
     if (g.status !== 200) return { state: '조회 실패 ' + g.status, present: [], missing: items };
     const cols = g.json?.properties?.ruleCollections || [];
-    const has = it => (cols.find(c => c.name === it.collection_name)?.rules || []).some(r => r.name === it.rule_name);
+    const has = it => {
+      const r = (cols.find(c => c.name === it.collection_name)?.rules || []).find(x => x.name === it.rule_name);
+      if (!r) return false;
+      if (it.op !== 'merge') return true;
+      let want = []; try { want = JSON.parse(it.rule).addPorts || []; } catch (e) {}
+      return azPortsToAdd(r.destinationPorts || [], want).length === 0;   // 추가하려던 포트가 모두 들어 있으면 완료
+    };
     return { state: g.json?.properties?.provisioningState || '', present: items.filter(has), missing: items.filter(it => !has(it)) };
   }
   // 저장 후 완료 대기: Azure 비동기 작업 상태와 실제 규칙 상태를 함께 확인
@@ -1059,6 +1138,17 @@ const azJob = (() => {
         if (!col) { skipped.push([it, `규칙 컬렉션 '${it.collection_name}'이(가) 없습니다`]); continue; }
         if (col.ruleCollectionType === 'FirewallPolicyNatRuleCollection') { skipped.push([it, 'DNAT 컬렉션에는 넣을 수 없습니다']); continue; }
         const rule = JSON.parse(it.rule), want = rule.ruleType;
+        if (it.op === 'merge') {
+          const tr = (col.rules || []).find(r => r.name === rule.mergeInto);
+          if (!tr) { skipped.push([it, `포트를 추가할 기존 규칙 '${rule.mergeInto}'이(가) 없습니다`]); continue; }
+          if (azEndpointKey(tr.sourceAddresses, tr.sourceIpGroups) !== azEndpointKey(rule.sourceAddresses, rule.sourceIpGroups)
+            || azEndpointKey(tr.destinationAddresses, tr.destinationIpGroups, tr.destinationFqdns) !== azEndpointKey(rule.destinationAddresses, rule.destinationIpGroups, rule.destinationFqdns)) {
+            skipped.push([it, `기존 규칙 '${rule.mergeInto}'의 Source/Destination이 바뀌어 포트를 추가하지 않았습니다`]); continue;
+          }
+          const add = azPortsToAdd(tr.destinationPorts || [], rule.addPorts || []);
+          tr.destinationPorts = [...(tr.destinationPorts || []), ...add];
+          continue;
+        }
         const has = (col.rules || []).find(r => r.ruleType && r.ruleType !== want);
         if (has) { skipped.push([it, `이 컬렉션은 ${has.ruleType === 'ApplicationRule' ? '애플리케이션' : '네트워크'} 규칙 컬렉션입니다`]); continue; }
         if ((col.rules || []).some(r => r.name === rule.name)) { skipped.push([it, `같은 이름의 규칙(${rule.name})이 이미 있습니다`]); continue; }
