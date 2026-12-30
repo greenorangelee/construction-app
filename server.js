@@ -299,6 +299,12 @@ async function initDB() {
     created_by VARCHAR(100), created_at DATETIME DEFAULT NOW(), applied_by VARCHAR(100), applied_at DATETIME
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   await pool.query("UPDATE farm_fw_queue SET status='unknown', error='적용 중 서버가 재시작됨 — 장비 GUI에서 확인하세요' WHERE status='applying'").catch(()=>{});
+  // 방화벽 정책 적용 묶음 (요청서 1건 또는 직접 입력 1건 = 묶음 1개)
+  await run(`CREATE TABLE IF NOT EXISTS fw_batches (
+    id INT AUTO_INCREMENT PRIMARY KEY, doc_no VARCHAR(100), doc_id VARCHAR(40), title VARCHAR(500),
+    source MEDIUMTEXT, created_by VARCHAR(100), created_at DATETIME DEFAULT NOW(), closed TINYINT DEFAULT 0
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await pool.query("ALTER TABLE farm_fw_queue ADD COLUMN batch_id INT").catch(()=>{});
   // Azure 방화벽 정책 대기열: 입력해 둔 규칙을 서버가 순서대로 Azure에 반영
   await run(`CREATE TABLE IF NOT EXISTS azure_fw_queue (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -312,7 +318,8 @@ async function initDB() {
   // 서버가 적용 도중 재시작됐으면 '확인 필요'로 표시 (Azure에는 반영됐을 수도 있음)
   await pool.query("ALTER TABLE azure_fw_queue ADD COLUMN overlap TEXT").catch(()=>{});
   await pool.query("ALTER TABLE azure_fw_queue MODIFY COLUMN overlap MEDIUMTEXT").catch(()=>{});
-  await pool.query("ALTER TABLE azure_fw_queue ADD COLUMN op VARCHAR(20) DEFAULT 'add'").catch(()=>{});   // add: 새 규칙 / merge: 기존 규칙에 포트 추가
+  await pool.query("ALTER TABLE azure_fw_queue ADD COLUMN op VARCHAR(20) DEFAULT 'add'").catch(()=>{});
+  await pool.query("ALTER TABLE azure_fw_queue ADD COLUMN batch_id INT").catch(()=>{});   // add: 새 규칙 / merge: 기존 규칙에 포트 추가
   await pool.query("UPDATE azure_fw_queue SET status='unknown', error='적용 중 서버가 재시작됨 — Azure 포털에서 반영 여부를 확인하세요' WHERE status IN ('applying','waiting')").catch(()=>{});
   await run(`CREATE TABLE IF NOT EXISTS fw_networks (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -577,7 +584,7 @@ async function saveFwApiCreds(id, body, user) {
   if (body.api_secret_clear) sets.push('api_secret=NULL');
   else if (s(body.api_secret)) { sets.push('api_secret=?'); vals.push(encryptText(s(body.api_secret))); }
   await dbRun(`UPDATE fw_devices SET ${sets.join(',')} WHERE id=?`, [...vals, id]);
-  bluemax.forget(id);
+  bluemax.forget(id, { session: true });
 }
 const FW_NET_COLS = ['cidr', 'name', 'fw_id', 'memo'];
 const fwVal = (c, v) => ['parent_id', 'fw_id', 'sort'].includes(c) ? (v === '' || v == null ? null : parseInt(v, 10)) : c === 'is_edge' ? (v ? 1 : 0) : s(v);
@@ -603,7 +610,7 @@ app.put('/api/fw-devices/:id', authMiddleware, requireWrite, async (req, res) =>
     if (String(req.body?.parent_id) === String(req.params.id)) return res.status(400).json({ error: '자기 자신을 상위 방화벽으로 지정할 수 없습니다' });
     await dbRun(`UPDATE fw_devices SET ${FW_DEV_COLS.map(c => c + '=?').join(',')} WHERE id=?`, [...FW_DEV_COLS.map(c => fwVal(c, req.body[c])), req.params.id]);
     await saveFwApiCreds(req.params.id, req.body, req.user);
-    bluemax.forget(req.params.id);
+    bluemax.forget(req.params.id, { session: true });
     res.json({ success: true });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
@@ -1047,15 +1054,15 @@ app.post('/api/azure/queue', authMiddleware, requireWrite, async (req, res) => {
         await dbRun("UPDATE azure_fw_queue SET rule=?, status='pending', error=NULL WHERE id=?", [JSON.stringify(er), ex.id]);
         return res.json({ id: ex.id, merged_into_queue: true, rule: er, overlaps: 0 });
       }
-      const r = await dbRun("INSERT INTO azure_fw_queue (policy_id, policy_name, rcg_name, collection_name, rule_type, rule_name, rule, created_by, op) VALUES (?,?,?,?,?,?,?,?,'merge')",
-        [s(b.policy_id), s(b.policy_name), s(b.rcg_name), s(b.collection_name), 'network', target, JSON.stringify(m), req.user?.name || req.user?.username]);
+      const r = await dbRun("INSERT INTO azure_fw_queue (policy_id, policy_name, rcg_name, collection_name, rule_type, rule_name, rule, created_by, op, batch_id) VALUES (?,?,?,?,?,?,?,?,'merge',?)",
+        [s(b.policy_id), s(b.policy_name), s(b.rcg_name), s(b.collection_name), 'network', target, JSON.stringify(m), req.user?.name || req.user?.username, parseInt(b.batch_id, 10) || null]);
       return res.json({ id: r.insertId, rule: m, overlaps: 0 });
     }
     const dup = await queryOne("SELECT id FROM azure_fw_queue WHERE policy_id=? AND rcg_name=? AND collection_name=? AND rule_name=? AND op<>'merge' AND status IN ('pending','waiting','applying','failed','unknown')", [b.policy_id, b.rcg_name, b.collection_name, rule.name]);
     if (dup) return res.status(400).json({ error: `대기열에 같은 이름(${rule.name})의 규칙이 이미 있습니다` });
     const ov = await azFindOverlaps(s(b.policy_id), rule).catch(() => []);
-    const r = await dbRun('INSERT INTO azure_fw_queue (policy_id, policy_name, rcg_name, collection_name, rule_type, rule_name, rule, created_by, overlap) VALUES (?,?,?,?,?,?,?,?,?)',
-      [s(b.policy_id), s(b.policy_name), s(b.rcg_name), s(b.collection_name), b.rule_type, rule.name, JSON.stringify(rule), req.user?.name || req.user?.username, azOverlapSummary(ov)]);
+    const r = await dbRun('INSERT INTO azure_fw_queue (policy_id, policy_name, rcg_name, collection_name, rule_type, rule_name, rule, created_by, overlap, batch_id) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [s(b.policy_id), s(b.policy_name), s(b.rcg_name), s(b.collection_name), b.rule_type, rule.name, JSON.stringify(rule), req.user?.name || req.user?.username, azOverlapSummary(ov), parseInt(b.batch_id, 10) || null]);
     res.json({ id: r.insertId, rule, overlaps: ov.length });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
@@ -1069,6 +1076,24 @@ app.put('/api/azure/queue/:id', authMiddleware, requireWrite, async (req, res) =
     const ov = await azFindOverlaps(cur.policy_id, rule, cur.id).catch(() => []);
     await dbRun("UPDATE azure_fw_queue SET rcg_name=?, collection_name=?, rule_type=?, rule_name=?, rule=?, overlap=?, status='pending', error=NULL WHERE id=?",
       [s(b.rcg_name) || cur.rcg_name, s(b.collection_name) || cur.collection_name, b.rule_type || cur.rule_type, rule.name, JSON.stringify(rule), azOverlapSummary(ov), cur.id]);
+    res.json({ success: true });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+// 이름·규칙 컬렉션만 바꾸기 (통합 화면에서)
+app.put('/api/azure/queue/:id/patch', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const q = await queryOne('SELECT * FROM azure_fw_queue WHERE id=?', [req.params.id]);
+    if (!q || !['pending', 'failed', 'unknown'].includes(q.status)) return res.status(400).json({ error: '대기·실패 상태 항목만 바꿀 수 있습니다' });
+    const b = req.body || {}, rule = JSON.parse(q.rule);
+    const rcg = s(b.rcg_name) || q.rcg_name, col = s(b.collection_name) || q.collection_name;
+    let name = q.rule_name;
+    if (q.op !== 'merge' && b.name != null) {
+      name = s(b.name); if (!name) return res.status(400).json({ error: '이름을 입력하세요' }); if (name.length > 200) return res.status(400).json({ error: '이름이 너무 깁니다' });
+      const dup = await queryOne("SELECT id FROM azure_fw_queue WHERE policy_id=? AND rcg_name=? AND collection_name=? AND rule_name=? AND op<>'merge' AND id<>? AND status IN ('pending','waiting','applying','failed','unknown')", [q.policy_id, rcg, col, name, q.id]);
+      if (dup) return res.status(400).json({ error: `대기열에 같은 이름(${name})의 규칙이 이미 있습니다` });
+      rule.name = name;
+    }
+    await dbRun("UPDATE azure_fw_queue SET rcg_name=?, collection_name=?, rule_name=?, rule=?, status='pending', error=NULL WHERE id=?", [rcg, col, name, JSON.stringify(rule), q.id]);
     res.json({ success: true });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
@@ -1318,13 +1343,29 @@ const bluemax = (() => {
   }
   async function login(dev) {
     // 연동 전용 계정 사용 전제: 이전 세션이 남아 있어도 force로 새로 로그인
-    const r = await req(dev, 'POST', '/au/external/login', { body: { ext_clnt_id: dev.api_client_id, ext_clnt_secret: decryptText(dev.api_secret), lang: 'ko', force: 1 } });
-    if (r.status !== 200 || r.json?.code !== 'ok') throw new Error('로그인 실패: ' + errMsg(r));
+    // 14020(실행 중인 API가 있어 로그인 불가)은 앞선 요청이 끝나길 기다렸다가 다시 시도
+    let r;
+    for (let i = 0; i < 4; i++) {
+      r = await req(dev, 'POST', '/au/external/login', { body: { ext_clnt_id: dev.api_client_id, ext_clnt_secret: decryptText(dev.api_secret), lang: 'ko', force: 1 } });
+      if (r.status === 200 && r.json?.code === 'ok') break;
+      if (String(r.json?.code) !== '14020' || i === 3) break;
+      await new Promise(ok => setTimeout(ok, 3000 * (i + 1)));
+    }
+    if (r.status !== 200 || r.json?.code !== 'ok') throw new Error('로그인 실패: ' + errMsg(r) + (String(r.json?.code) === '14020' ? ' — 같은 API 계정을 다른 곳(다른 프로그램·스크립트)에서 쓰고 있는지 확인하세요' : ''));
     const s = { token: r.json.result.api_token, refresh: r.json.result.refresh_token, at: Date.now() };
     sessions.set(String(dev.id), s);
     return s;
   }
-  async function call(id, method, path, body) {
+  // 같은 장비로 가는 요청은 한 번에 하나씩 (동시에 로그인하면 Bluemax가 14020으로 거부)
+  const lanes = new Map();
+  function call(id, method, path, body) {
+    const key = String(typeof id === 'object' ? id.id : id);
+    const prev = lanes.get(key) || Promise.resolve();
+    const run = prev.catch(() => {}).then(() => callNow(id, method, path, body));
+    lanes.set(key, run.catch(() => {}));
+    return run;
+  }
+  async function callNow(id, method, path, body) {
     const dev = typeof id === 'object' ? id : await loadDev(id);
     let s = sessions.get(String(dev.id));
     if (s && Date.now() - s.at > 20 * 3600e3) {   // 24시간 만료 전 갱신
@@ -1347,8 +1388,9 @@ const bluemax = (() => {
     cache.set(k, { at: Date.now(), data });
     return data;
   }
-  function forget(id) {
-    sessions.delete(String(id));
+  // 캐시만 비움 (로그인 세션은 유지 — 다시 로그인하면 14020이 나기 쉬움). 계정이 바뀐 경우 session:true
+  function forget(id, opt) {
+    if (opt?.session) sessions.delete(String(id));
     for (const k of [...cache.keys()]) if (k.startsWith(id + ':')) cache.delete(k);
   }
   return { call, cached, forget, loadDev };
@@ -1823,6 +1865,15 @@ function fpBuildRule(f) {
   const src = azSplit(f.source), dst = azSplit(f.dest);
   if (!src.length) err('Source를 입력하세요'); if (!dst.length) err('Destination을 입력하세요');
   for (const v of [...src, ...dst]) { const t = azAddrTok(v); if (!t.any && !t.r) err(`IP/대역으로 읽을 수 없습니다: ${v}`); }
+  if (Array.isArray(f.svcs) && f.svcs.length) {   // [{proto, port}] 그대로 (요청서에서 프로토콜마다 포트가 다를 때)
+    const svcs = [];
+    for (const x of f.svcs) {
+      const proto = ({ tcp: 'TCP', udp: 'UDP', icmp: 'ICMP', any: 'Any' })[String(x.proto || '').toLowerCase()]; if (!proto) err(`프로토콜 오류: ${x.proto}`);
+      const port = proto === 'Any' || proto === 'ICMP' ? '*' : s(x.port); if (!AZ_PORT_RE.test(port)) err(`포트 형식 오류: ${x.port}`);
+      if (!svcs.some(y => y.proto === proto && y.port === port)) svcs.push({ proto, port });
+    }
+    return { name, desc: s(f.description).slice(0, 256), src, dst, svcs: svcs.some(x => x.proto === 'Any') ? [{ proto: 'Any', port: '*' }] : svcs, action: 1 };
+  }
   const protocols = azSplit(f.protocols).map(p => ({ tcp: 'TCP', udp: 'UDP', icmp: 'ICMP', any: 'Any' })[p.toLowerCase()]).filter(Boolean);
   if (!protocols.length) err('프로토콜을 선택하세요');
   let ports = azSplit(f.ports);
@@ -2044,14 +2095,14 @@ app.post('/api/farm/:dev/queue', authMiddleware, requireWrite, async (req, res) 
       const snap = await fpSnapshot(req.params.dev), tr = snap.rules.find(x => x.id == b.target_rule_id);
       if (!tr) return res.status(400).json({ error: '서비스를 추가할 기존 정책을 찾지 못했습니다' });
       const m = { ...rule, name: tr.name, mergeInto: tr.id, mergeName: tr.name, addSvcs: rule.svcs };
-      const r = await dbRun("INSERT INTO farm_fw_queue (device_id, op, rule_name, rule, position, created_by) VALUES (?,?,?,?,?,?)", [req.params.dev, 'merge', tr.name, JSON.stringify(m), JSON.stringify({ label: `기존 정책 #${tr.seq} '${tr.name}'에 서비스 추가` }), by]);
+      const r = await dbRun("INSERT INTO farm_fw_queue (device_id, op, rule_name, rule, position, created_by, batch_id) VALUES (?,?,?,?,?,?,?)", [req.params.dev, 'merge', tr.name, JSON.stringify(m), JSON.stringify({ label: `기존 정책 #${tr.seq} '${tr.name}'에 서비스 추가` }), by, parseInt(b.batch_id, 10) || null]);
       return res.json({ id: r.insertId });
     }
     const dup = await queryOne("SELECT id FROM farm_fw_queue WHERE device_id=? AND rule_name=? AND op='add' AND status IN ('pending','applying','failed','unknown')", [req.params.dev, rule.name]);
     if (dup) return res.status(400).json({ error: `대기열에 같은 이름(${rule.name})의 정책이 이미 있습니다` });
     const out = await fpAnalyze(req.params.dev, rule, null, null).catch(() => ({ overlaps: [] }));
-    const r = await dbRun("INSERT INTO farm_fw_queue (device_id, op, rule_name, rule, position, fw_grp_id, overlap, created_by) VALUES (?,?,?,?,NULL,NULL,?,?)",
-      [req.params.dev, 'add', rule.name, JSON.stringify(rule), fpOverlapSummary(out.overlaps), by]);
+    const r = await dbRun("INSERT INTO farm_fw_queue (device_id, op, rule_name, rule, position, fw_grp_id, overlap, created_by, batch_id) VALUES (?,?,?,?,NULL,NULL,?,?,?)",
+      [req.params.dev, 'add', rule.name, JSON.stringify(rule), fpOverlapSummary(out.overlaps), by, parseInt(b.batch_id, 10) || null]);
     res.json({ id: r.insertId, overlaps: out.overlaps.length });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
@@ -2089,6 +2140,20 @@ app.post('/api/farm/:dev/queue/:id/zones', authMiddleware, requireWrite, async (
     }
     res.json({ plan, zones, names });
   } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+// 이름만 바꾸기 (통합 화면에서)
+app.put('/api/farm/:dev/queue/:id/patch', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const q = await queryOne('SELECT * FROM farm_fw_queue WHERE id=? AND device_id=?', [req.params.id, req.params.dev]);
+    if (!q || q.op !== 'add' || !['pending', 'failed', 'unknown'].includes(q.status)) return res.status(400).json({ error: '대기·실패 상태의 새 정책만 바꿀 수 있습니다' });
+    const name = s(req.body?.name); if (!name) return res.status(400).json({ error: '이름을 입력하세요' });
+    if (name.length > 31) return res.status(400).json({ error: 'Bluemax 정책 이름은 31자 이하여야 합니다' });
+    const dup = await queryOne("SELECT id FROM farm_fw_queue WHERE device_id=? AND rule_name=? AND op='add' AND id<>? AND status IN ('pending','applying','failed','unknown')", [req.params.dev, name, q.id]);
+    if (dup) return res.status(400).json({ error: `대기열에 같은 이름(${name})의 정책이 이미 있습니다` });
+    const rule = JSON.parse(q.rule); rule.name = name;
+    await dbRun("UPDATE farm_fw_queue SET rule_name=?, rule=?, status='pending', error=NULL WHERE id=?", [name, JSON.stringify(rule), q.id]);
+    res.json({ success: true });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 // 위치 지정: 후보 정책 목록
 app.post('/api/farm/:dev/queue/:id/candidates', authMiddleware, requireWrite, async (req, res) => {
@@ -2271,6 +2336,79 @@ app.post('/api/farm/:dev/apply', authMiddleware, requireAdmin, async (req, res) 
     if (needZ.length) return res.status(400).json({ error: `Zone을 정하지 못한 주소가 있습니다: ${needZ.join(' / ')} — 🏷️ 객체 확인에서 지정하세요` });
     if (nameE.length) return res.status(400).json({ error: `객체 이름을 확인하세요: ${nameE.join(' / ')}` });
     res.json({ job: fpJob.start(req.params.dev, rows, req.user?.name || req.user?.username), count: rows.length });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+
+// ── 🛡️ 방화벽 정책 적용 (Azure + Bluemax 통합) ─────────────────────────────
+app.post('/api/fw-batches', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const r = await dbRun('INSERT INTO fw_batches (doc_no, doc_id, title, source, created_by) VALUES (?,?,?,?,?)',
+      [s(b.doc_no).slice(0, 100) || null, s(b.doc_id).slice(0, 40) || null, s(b.title).slice(0, 500) || null, JSON.stringify(b.source || {}), req.user?.name || req.user?.username]);
+    res.json({ id: r.insertId });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/api/fw-batches', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const rows = await queryAll(`SELECT b.id, b.doc_no, b.title, b.created_by, b.created_at, b.closed,
+      (SELECT COUNT(*) FROM azure_fw_queue a WHERE a.batch_id=b.id) + (SELECT COUNT(*) FROM farm_fw_queue f WHERE f.batch_id=b.id) AS total,
+      (SELECT COUNT(*) FROM azure_fw_queue a WHERE a.batch_id=b.id AND a.status='done') + (SELECT COUNT(*) FROM farm_fw_queue f WHERE f.batch_id=b.id AND f.status='done') AS done
+      FROM fw_batches b ORDER BY b.id DESC LIMIT 100`);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/api/fw-batches/:id', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const b = await queryOne('SELECT * FROM fw_batches WHERE id=?', [req.params.id]); if (!b) return res.status(404).json({ error: '없음' });
+    try { b.source = JSON.parse(b.source || '{}'); } catch (e) { b.source = {}; }
+    const azure = (await queryAll('SELECT * FROM azure_fw_queue WHERE batch_id=? ORDER BY id', [b.id])).map(azRow);
+    const farmRows = (await queryAll('SELECT * FROM farm_fw_queue WHERE batch_id=? ORDER BY id', [b.id])).map(fpRow);
+    const farm = {}, jobs = { azure: azJob.public(), farm: {} };
+    for (const r of farmRows) (farm[r.device_id] ||= []).push(r);
+    for (const dev of Object.keys(farm)) {
+      jobs.farm[dev] = fpJob.public(dev);
+      const snap = await fpSnapshot(dev).catch(e => ({ err: e.message }));
+      for (const r of farm[dev]) {
+        if (snap.err) { r.plan_error = snap.err; continue; }
+        if (r.op === 'add' && r.rule && ['pending', 'failed', 'unknown'].includes(r.status)) r.plan = await fpRulePlan(dev, r.rule, snap).catch(e => { r.plan_error = e.message; return null; });
+      }
+    }
+    res.json({ batch: b, azure, farm, jobs });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/fw-batches/:id', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    await dbRun("DELETE FROM azure_fw_queue WHERE batch_id=? AND status IN ('pending','failed','unknown')", [req.params.id]);
+    await dbRun("DELETE FROM farm_fw_queue WHERE batch_id=? AND status IN ('pending','failed','unknown')", [req.params.id]);
+    const left = await queryOne('SELECT (SELECT COUNT(*) FROM azure_fw_queue WHERE batch_id=?) + (SELECT COUNT(*) FROM farm_fw_queue WHERE batch_id=?) AS n', [req.params.id, req.params.id]);
+    if (+left.n) await dbRun('UPDATE fw_batches SET closed=1 WHERE id=?', [req.params.id]); else await dbRun('DELETE FROM fw_batches WHERE id=?', [req.params.id]);
+    res.json({ success: true, kept: +left.n });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// 일괄 적용: 확인(위치·Zone·이름) 후 Azure 작업 + 장비별 Bluemax 작업을 동시에 시작
+app.post('/api/fw-batches/:id/apply', authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    const az = await queryAll("SELECT * FROM azure_fw_queue WHERE batch_id=? AND status IN ('pending','failed','unknown') ORDER BY id", [req.params.id]);
+    const fm = await queryAll("SELECT * FROM farm_fw_queue WHERE batch_id=? AND status IN ('pending','failed','unknown') ORDER BY id", [req.params.id]);
+    if (!az.length && !fm.length) return res.status(400).json({ error: '적용할 항목이 없습니다' });
+    const byDev = {}; for (const q of fm) (byDev[q.device_id] ||= []).push(q);
+    const probs = [];
+    for (const [dev, rows] of Object.entries(byDev)) {
+      if (fpJob.running(dev)) probs.push(`장비 #${dev}: 이미 적용 작업이 진행 중`);
+      const snap = await fpSnapshot(dev, true);
+      for (const q of rows.filter(x => x.op === 'add')) {
+        if (!fpParsePos(q)) probs.push(`${q.rule_name}: 위치 미지정`);
+        const pl = await fpRulePlan(dev, JSON.parse(q.rule), snap), n = fpPlanNeed(pl), ne = fpPlanNameErr(pl);
+        if (n.length) probs.push(`${q.rule_name}: Zone 미정 (${n.join(', ')})`);
+        if (ne.length) probs.push(`${q.rule_name}: ${ne.join(', ')}`);
+      }
+    }
+    if (az.length && azJob.running()) probs.push('Azure: 이미 적용 작업이 진행 중');
+    if (probs.length) return res.status(400).json({ error: '적용 전에 확인할 것이 있습니다:\n' + probs.join('\n') });
+    const by = req.user?.name || req.user?.username, started = [];
+    if (az.length) { await azure.token(); azJob.start(az, req.body?.azure_mode === 'single' ? 'single' : 'batch', by); started.push(`Azure ${az.length}개`); }
+    for (const [dev, rows] of Object.entries(byDev)) { fpJob.start(dev, rows, by); started.push(`장비 #${dev} ${rows.length}개`); }
+    res.json({ started });
   } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 
@@ -4194,7 +4332,7 @@ const BACKUP_TABLES = [
   'gw_inbox', 'gw_doc_status', 'app_settings',   // GW 접수함, 결재 상태, 설정(그룹웨어 수집 계정 등)
   'fw_devices', 'fw_networks',                   // 방화벽 구성 (방화벽 장비, 대역)
   'azure_fw_queue',                              // Azure 방화벽 정책 대기열
-  'farm_fw_queue',                               // 서버팜 방화벽 정책 대기열
+  'farm_fw_queue', 'fw_batches',                               // 서버팜 방화벽 정책 대기열
 ];
 
 app.get('/api/backup/export', authMiddleware, requireAdmin, async (req, res) => {

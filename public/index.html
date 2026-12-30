@@ -558,6 +558,19 @@
     .az-ovc-t { border-collapse:collapse; width:100%; }
     .az-ovc-t th { text-align:left; font-size:11.5px; color:#64748b; font-weight:600; width:120px; padding:3px 8px 3px 0; vertical-align:top; white-space:nowrap; }
     .az-ovc-t td { font-size:12px; padding:3px 0; line-height:1.9; }
+    .fa-steps { display:flex; gap:6px; flex-wrap:wrap; font-size:12px; }
+    .fa-steps span { padding:4px 12px; border-radius:999px; background:#f1f5f9; color:#94a3b8; font-weight:600; }
+    .fa-steps span.on { background:#7c3aed; color:#fff; }
+    .fa-steps span.done { background:#ede9fe; color:#6d28d9; }
+    .fa-t td, .fa-t th { vertical-align:top; }
+    .fa-batch { display:flex; gap:8px; align-items:baseline; padding:7px 10px; border:1px solid #e5e7eb; border-radius:8px; margin-bottom:5px; cursor:pointer; font-size:12.5px; }
+    .fa-batch:hover, .fa-batch.on { border-color:#a78bfa; background:#faf5ff; }
+    .fa-fw { border:1px solid #e5e7eb; border-radius:10px; margin-top:14px; overflow:auto; }
+    .fa-fw-h { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:10px 14px; background:#f8fafc; border-bottom:1px solid #e5e7eb; font-weight:700; font-size:13.5px; }
+    .fa-fw-h > span { font-weight:400; font-size:12px; color:#64748b; }
+    .fa-fw-h .fa-job { margin-left:auto; color:#6d28d9; }
+    .fa-notes { background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:8px 12px; font-size:12px; color:#92400e; margin-top:8px; max-height:160px; overflow:auto; }
+    .fa-apply { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:16px; padding-top:14px; border-top:1px solid #e5e7eb; }
     .fpz { display:inline-block; font-size:10px; font-weight:700; padding:0 5px; border-radius:4px; border:1px solid transparent; margin-left:2px; vertical-align:1px; }
     .az-ovv { display:inline-block; font-size:11.5px; background:#f1f5f9; border-radius:5px; padding:0 6px; margin:0 2px 2px 0; }
     .az-ovv.hl { background:#fde68a; color:#78350f; font-weight:700; }
@@ -2390,8 +2403,7 @@
       <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices">🔌 네트워크 장비</button>
       <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw">🔥 방화벽 정책요청</button>
       <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg">🧱 방화벽 구성</button>
-      <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure">☁️ Azure 정책</button>
-      <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm">🏢 서버팜 정책</button>
+      <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply">🛡️ 방화벽 정책 적용</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox">📬 공사 요청함</button>
@@ -2706,8 +2718,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-ip">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-ip">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-ip">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-ip">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-ip">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-ip">🛡️ 방화벽 정책 적용</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-ip">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-ip">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-ip">📬 공사 요청함</button>
@@ -2927,8 +2938,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-c">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-c">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-c">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-c">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-c">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-c">🛡️ 방화벽 정책 적용</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-c">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-c">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-c">📬 공사 요청함</button>
@@ -3191,8 +3201,7 @@
         <button class="nav-tab active" onclick="switchTab('devices')" id="tab-devices-d">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-d">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-d">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-d">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-d">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-d">🛡️ 방화벽 정책 적용</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-d">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-d">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-d">📬 공사 요청함</button>
@@ -3596,8 +3605,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-incident">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-incident">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-incident">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-incident">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-incident">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-incident">🛡️ 방화벽 정책 적용</button>
         <button class="nav-tab active" onclick="switchTab('incident')" id="tab-incident-incident">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-incident">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-incident">📬 공사 요청함</button>
@@ -3827,8 +3835,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-conreq">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-conreq">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-conreq">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-conreq">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-conreq">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-conreq">🛡️ 방화벽 정책 적용</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-conreq">🚨 장애 이력</button>
         <button class="nav-tab active" onclick="switchTab('conreq')" id="tab-conreq-conreq">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-conreq">📬 공사 요청함</button>
@@ -4096,8 +4103,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-conbox">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-conbox">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-conbox">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-conbox">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-conbox">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-conbox">🛡️ 방화벽 정책 적용</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-conbox">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-conbox">📋 공사 요청</button>
         <button class="nav-tab active" onclick="switchTab('conbox')" id="tab-conbox-conbox">📬 공사 요청함</button>
@@ -4170,8 +4176,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-spend">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-spend">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-spend">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-spend">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-spend">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-spend">🛡️ 방화벽 정책 적용</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-spend">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-spend">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-spend">📬 공사 요청함</button>
@@ -4244,8 +4249,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-gwinbox">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-gwinbox">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-gwinbox">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-gwinbox">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-gwinbox">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-gwinbox">🛡️ 방화벽 정책 적용</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-gwinbox">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-gwinbox">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-gwinbox">📬 공사 요청함</button>
@@ -4323,8 +4327,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-fwcfg">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-fwcfg">🔥 방화벽 정책요청</button>
         <button class="nav-tab active" onclick="switchTab('fwcfg')" id="tab-fwcfg-fwcfg">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-fwcfg">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-fwcfg">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-fwcfg">🛡️ 방화벽 정책 적용</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-fwcfg">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-fwcfg">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-fwcfg">📬 공사 요청함</button>
@@ -4500,8 +4503,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-azure">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-azure">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-azure">🧱 방화벽 구성</button>
-        <button class="nav-tab active" onclick="switchTab('azure')" id="tab-azure-azure">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-azure">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-azure">🛡️ 방화벽 정책 적용</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-azure">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-azure">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-azure">📬 공사 요청함</button>
@@ -4687,6 +4689,51 @@
   </div>
 </div>
 
+<!-- ─── 🛡️ 방화벽 정책 적용 (Azure + Bluemax 통합) ─── -->
+<div id="fwapplyPage" style="display:none">
+  <header class="header">
+    <div class="header-left">
+      <div class="logo">KSM</div>
+      <span class="header-title">네트워크 공사 이력 관리 시스템</span>
+      <nav class="header-nav">
+        <button class="nav-tab" onclick="switchTab('main')" id="tab-main-fwapply">🏗️ 공사 이력</button>
+        <button class="nav-tab" onclick="switchTab('cable')" id="tab-cable-fwapply">🗺️ 선번 관리</button>
+        <button class="nav-tab" onclick="switchTab('ip')" id="tab-ip-fwapply">🖥️ IP 대장</button>
+        <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-fwapply">🔌 네트워크 장비</button>
+        <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-fwapply">🔥 방화벽 정책요청</button>
+        <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-fwapply">🧱 방화벽 구성</button>
+        <button class="nav-tab active" onclick="switchTab('fwapply')" id="tab-fwapply-fwapply">🛡️ 방화벽 정책 적용</button>
+        <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-fwapply">🚨 장애 이력</button>
+        <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-fwapply">📋 공사 요청</button>
+        <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-fwapply">📬 공사 요청함</button>
+        <button class="nav-tab" onclick="switchTab('gwinbox')" id="tab-gwinbox-fwapply">📥 GW 접수 <span class="gwinbox-count"></span></button>
+        <button class="nav-tab" onclick="switchTab('spend')" id="tab-spend-fwapply">💰 지출 현황</button>
+        <button class="nav-tab" onclick="switchTab('settings')" id="tab-settings-fwapply">⚙️ 설정</button>
+      </nav>
+    </div>
+    <div class="header-actions">
+      <div class="header-user">
+        <span class="header-user-name" id="headerUserName"></span>
+        <span class="header-user-role" id="headerUserRole"></span>
+        <button class="logout-btn" onclick="doLogout()">로그아웃</button>
+      </div>
+    </div>
+  </header>
+  <div class="container">
+    <div class="sp-box">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <b style="font-size:14px">🛡️ 방화벽 정책 적용</b>
+        <input id="faDocQ" placeholder="방화벽 정책 요청서 URL 또는 문서번호 (예: 보안-26-0999)" onkeydown="if(event.key==='Enter')faDocLookup()" style="padding:8px 12px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;outline:none;background:#fff;box-sizing:border-box;flex:1;min-width:320px" />
+        <button class="btn btn-primary" onclick="faDocLookup()">📄 요청서 불러오기</button>
+        <button class="btn btn-outline" onclick="faManual()">✍️ 직접 입력</button>
+      </div>
+      <div id="faDocStatus" style="font-size:12.5px;color:#64748b;margin-top:6px"></div>
+      <div style="margin-top:10px"><div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:4px">진행 중인 작업</div><div id="faBatches"></div></div>
+    </div>
+    <div id="faStep"></div>
+  </div>
+</div>
+
 <!-- ─── 🏢 서버팜(Bluemax) 방화벽 정책 페이지 ─── -->
 <div id="farmPage" style="display:none">
   <header class="header">
@@ -4700,8 +4747,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-farm">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-farm">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-farm">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-farm">☁️ Azure 정책</button>
-        <button class="nav-tab active" onclick="switchTab('farm')" id="tab-farm-farm">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-farm">🛡️ 방화벽 정책 적용</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-farm">🚨 장애 이력</button>
         <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-farm">📋 공사 요청</button>
         <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-farm">📬 공사 요청함</button>
@@ -4776,8 +4822,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-fw">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-fw">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-fw">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-fw">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-fw">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-fw">🛡️ 방화벽 정책 적용</button>
         <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-fw">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-fw">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-fw">📬 공사 요청함</button>
@@ -4942,8 +4987,7 @@
         <button class="nav-tab" onclick="switchTab('devices')" id="tab-devices-s">🔌 네트워크 장비</button>
         <button class="nav-tab" onclick="switchTab('fw')" id="tab-fw-s">🔥 방화벽 정책요청</button>
         <button class="nav-tab" onclick="switchTab('fwcfg')" id="tab-fwcfg-s">🧱 방화벽 구성</button>
-        <button class="nav-tab" onclick="switchTab('azure')" id="tab-azure-s">☁️ Azure 정책</button>
-        <button class="nav-tab" onclick="switchTab('farm')" id="tab-farm-s">🏢 서버팜 정책</button>
+        <button class="nav-tab" onclick="switchTab('fwapply')" id="tab-fwapply-s">🛡️ 방화벽 정책 적용</button>
       <button class="nav-tab" onclick="switchTab('incident')" id="tab-incident-s">🚨 장애 이력</button>
       <button class="nav-tab" onclick="switchTab('conreq')" id="tab-conreq-s">📋 공사 요청</button>
       <button class="nav-tab" onclick="switchTab('conbox')" id="tab-conbox-s">📬 공사 요청함</button>
@@ -7808,6 +7852,308 @@ function azRenderJob() {
 }
 
 
+// ── 🛡️ 방화벽 정책 적용 (요청서 → 방화벽 선택 → 확인·수정 → 일괄 적용) ─────────────
+const FA = { touched: new Set(), step: 0, mode: 'doc', doc: null, rows: [], targets: [], pick: {}, sugg: {}, batchId: null, detail: null, rcgs: {}, notes: [], poll: null, docPoll: null };
+const faVisible = () => document.getElementById('fwapplyPage')?.style.display === 'block';
+function fpAfterChange() { if (faVisible()) faLoadBatch(); else fpLoadQueue(); }
+function faStopPoll() { if (FA.poll) { clearInterval(FA.poll); FA.poll = null; } if (FA.docPoll) { clearInterval(FA.docPoll); FA.docPoll = null; } }
+async function faInit() {
+  document.querySelectorAll('#fwapplyPage .fa-admin').forEach(el => el.style.display = currentUser?.role === 'admin' ? '' : 'none');
+  faLoadBatches();
+  if (FA.step === 2 && FA.batchId) faLoadBatch();
+}
+async function faLoadTargets() {
+  const out = [];
+  const [pols, devs] = await Promise.all([api('GET', '/api/azure/policies').catch(() => []), api('GET', '/api/farm/devices').catch(() => [])]);
+  for (const p of pols || []) if (p.id && !p.error) out.push({ key: 'az:' + p.id, kind: 'azure', id: p.id, name: p.name, sub: 'Azure Firewall' });
+  for (const d of devs || []) out.push({ key: 'bm:' + d.id, kind: 'bluemax', id: d.id, name: d.name, sub: 'Bluemax' + (d.mgmt_ip ? ' · ' + d.mgmt_ip : '') });
+  FA.targets = out;
+  if (!fwCfg.devices.length) await loadFwCfgData();
+}
+async function faLoadBatches() {
+  const box = document.getElementById('faBatches'); if (!box) return;
+  let rows = []; try { rows = await api('GET', '/api/fw-batches'); } catch (e) { box.innerHTML = `<div style="color:#b91c1c">${gwEsc(e.message)}</div>`; return; }
+  const open = rows.filter(b => !b.closed && (+b.total === 0 || +b.done < +b.total));
+  box.innerHTML = open.length ? open.map(b => `<div class="fa-batch${FA.batchId === b.id ? ' on' : ''}" onclick="faOpenBatch(${b.id})">
+      <b>${gwEsc(b.doc_no || '직접 입력')}</b> <span style="color:#64748b">${gwEsc(b.title || '')}</span>
+      <span style="margin-left:auto;font-size:11px;color:#64748b">${+b.done}/${+b.total} 완료 · ${gwEsc(b.created_by || '')} ${gwEsc(String(b.created_at).slice(5, 16).replace('T', ' '))}</span></div>`).join('')
+    : '<div style="font-size:12px;color:#9ca3af">진행 중인 작업이 없습니다</div>';
+}
+// 1단계: 요청서 불러오기
+async function faDocLookup(refresh) {
+  const q = document.getElementById('faDocQ').value.trim(), st = document.getElementById('faDocStatus');
+  if (!q) { alert('품의서 URL 또는 문서번호를 입력하세요'); return; }
+  faStopPoll(); st.textContent = '찾는 중…';
+  try {
+    const r = await api('POST', '/api/gw-doc/lookup', { q, refresh: !!refresh });
+    if (r.found) { st.textContent = ''; return faDocShow(r); }
+    const t0 = Date.now();
+    st.innerHTML = '⏳ gw-bot이 그룹웨어에서 품의서를 읽는 중입니다… (보통 30초~1분)';
+    FA.docPoll = setInterval(async () => {
+      try {
+        const f = await api('GET', `/api/gw-doc/fetch/${r.fetch_id}`), sec = Math.round((Date.now() - t0) / 1000);
+        if (f.state === 'done' && f.found) { faStopPoll(); st.textContent = ''; return faDocShow(f); }
+        if (f.state === 'error') { faStopPoll(); st.innerHTML = `<span style="color:#b91c1c">❌ 품의서를 읽지 못했습니다: ${gwEsc(f.message || '')}</span>`; return; }
+        if (sec > 180) { faStopPoll(); st.innerHTML = '<span style="color:#b91c1c">❌ 3분 동안 응답이 없습니다 — gw-bot 컨테이너를 확인하세요</span>'; return; }
+        st.innerHTML = `⏳ gw-bot이 그룹웨어에서 품의서를 읽는 중입니다… ${sec}초`;
+      } catch (e) { faStopPoll(); st.textContent = '오류: ' + e.message; }
+    }, 3000);
+  } catch (e) { st.innerHTML = `<span style="color:#b91c1c">${gwEsc(e.message)}</span>`; }
+}
+async function faDocShow(r) {
+  const d = r.data || {}, rules = r.rules && r.rules.length ? r.rules : FWA.rulesFromMemo(r.memo || d.memo || '');
+  FA.doc = { doc_no: r.doc_no || d.doc_no || d.doc || '', doc_id: r.doc_id || '', title: d.title || '', dept: d.dept || '', requester: d.requester || '', purpose: d.purpose || '' };
+  FA.rows = rules.map((x, i) => ({ no: i + 1, src: x.src || '', srcPort: x.srcPort || '', dst: x.dst || '', dstPort: x.dstPort || '', desc: x.desc || '' }));
+  FA.mode = 'doc'; await faStartStep1();
+}
+async function faManual() {
+  FA.doc = { doc_no: '', title: '직접 입력' }; FA.mode = 'manual';
+  FA.rows = [{ no: 1, src: '', dst: '', dstPort: '', desc: '' }];
+  await faStartStep1();
+}
+async function faStartStep1() {
+  faStopPoll(); FA.step = 1; FA.batchId = null; FA.notes = []; FA.pick = {}; FA.touched = new Set();
+  document.getElementById('faStep').innerHTML = '<div class="sp-box" style="text-align:center;color:#9ca3af">방화벽 목록 불러오는 중…</div>';
+  await faLoadTargets();
+  faSuggest(true); faRenderStep1(); faLoadBatches();
+}
+// 어떤 방화벽에 넣어야 하는지 추천: Azure 대역이 있으면 Azure, Bluemax는 방화벽 구성(대역·경로)으로 판단
+function faSuggest(reset) {
+  const rules = FA.rows.map(r => ({ src: r.src, dst: r.dst, dstPort: r.dstPort, srcPort: r.srcPort, desc: r.desc }));
+  let per = {};
+  try { if (fwCfg.devices.length) per = FWA.build(fwCfg.devices, fwCfg.networks).analyze(rules).perFw; } catch (e) {}
+  FA.sugg = {};
+  for (const r of FA.rows) {
+    const set = new Set(), toks = [...azAddrSplit(r.src), ...azAddrSplit(r.dst)];
+    if (toks.some(t => ['azure', 'mixed'].includes(azAddrKind(t)))) FA.targets.filter(x => x.kind === 'azure').forEach(x => set.add(x.key));
+    for (const [fid, list] of Object.entries(per)) if (list.some(x => x.no === r.no)) { const t = FA.targets.find(x => x.kind === 'bluemax' && String(x.id) === String(fid)); if (t) set.add(t.key); }
+    FA.sugg[r.no] = set;
+    if (reset || !FA.pick[r.no] || !FA.touched.has(r.no)) FA.pick[r.no] = new Set(set);   // 사람이 직접 고친 줄은 그대로
+  }
+}
+function faRenderStep1() {
+  const T = FA.targets, man = FA.mode === 'manual', d = FA.doc || {};
+  const inp = (i, k, ph, w) => `<input value="${gwEsc(FA.rows[i][k] || '')}" placeholder="${ph}" oninput="FA.rows[${i}].${k}=this.value" onchange="faSuggest(false);faRenderStep1()" style="width:${w};padding:4px 6px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;font-family:ui-monospace,monospace" />`;
+  const cell = (r, t) => { const on = FA.pick[r.no]?.has(t.key), sg = FA.sugg[r.no]?.has(t.key);
+    return `<td style="text-align:center;${on ? 'background:#f5f3ff' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="faTogglePick(${r.no}, '${gwEsc(t.key)}', this.checked)" />${sg ? '<div style="font-size:9.5px;color:#7c3aed">추천</div>' : ''}</td>`; };
+  const tokHtml = txt => azAddrSplit(txt).map(t => ['azure', 'mixed'].includes(azAddrKind(t)) ? `<span class="az-tok-az">${gwEsc(t)}</span>` : azAddrKind(t) === 'bad' ? `<span class="az-tok-bad">${gwEsc(t)}</span>` : gwEsc(t)).join('<br>');
+  const cnt = T.map(t => FA.rows.filter(r => FA.pick[r.no]?.has(t.key)).length);
+  document.getElementById('faStep').innerHTML = `
+  <div class="sp-box">
+    <div class="fa-steps"><span class="on">① 요청 확인 · 방화벽 선택</span><span>② 정책 정보 확인·수정</span><span>③ 일괄 적용</span></div>
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:10px 0">
+      <b style="font-size:15px">${man ? '✍️ 직접 입력' : '📄 ' + gwEsc(d.doc_no || '방화벽 정책 요청서')}</b>
+      <span style="font-size:12.5px;color:#64748b">${[man ? '' : d.title, d.dept, d.requester].filter(Boolean).map(gwEsc).join(' · ')}</span>
+    </div>
+    ${T.length ? '' : '<div style="padding:10px;color:#b91c1c;font-size:12.5px">정책을 넣을 수 있는 방화벽이 없습니다 — Azure 연결(설정) 또는 Bluemax API 계정(방화벽 구성)을 등록하세요</div>'}
+    <div style="font-size:12px;color:#64748b;margin-bottom:6px">요청마다 정책을 넣을 방화벽을 체크하세요. <span style="color:#7c3aed">추천</span> = Azure 대역(<span class="az-tok-az">파란 글씨</span>)이 있거나, 방화벽 구성의 대역·경로상 거쳐 가는 방화벽</div>
+    <div style="overflow:auto"><table class="sp-table fa-t"><thead><tr><th>#</th><th style="text-align:left">출발지</th><th style="text-align:left">목적지</th><th style="text-align:left">목적지 포트</th><th style="text-align:left">용도</th>
+      ${T.map((t, j) => `<th style="min-width:96px"><div>${t.kind === 'azure' ? '☁️' : '🧱'} ${gwEsc(t.name)}</div><div style="font-size:10px;font-weight:400;color:#94a3b8;text-transform:none">${gwEsc(t.sub)}</div>
+        <label style="font-size:10px;font-weight:400;text-transform:none"><input type="checkbox" ${cnt[j] === FA.rows.length && FA.rows.length ? 'checked' : ''} onchange="faPickCol('${gwEsc(t.key)}', this.checked)" /> 전체</label></th>`).join('')}${man ? '<th></th>' : ''}</tr></thead>
+    <tbody>${FA.rows.map((r, i) => `<tr><td style="color:#9ca3af">${r.no}</td>
+      ${man ? `<td class="l">${inp(i, 'src', '10.1.1.0/24, 10.2.2.5', '190px')}</td><td class="l">${inp(i, 'dst', '172.30.1.10', '190px')}</td><td class="l">${inp(i, 'dstPort', '443, UDP 53', '120px')}</td><td class="l">${inp(i, 'desc', '용도', '140px')}</td>`
+        : `<td class="l"><code>${tokHtml(r.src)}</code></td><td class="l"><code>${tokHtml(r.dst)}</code></td><td class="l"><b>${gwEsc(r.dstPort)}</b>${r.srcPort && !/^(any|all|\*|-|전체)?$/i.test(String(r.srcPort).trim()) ? `<div style="font-size:10.5px;color:#9ca3af">출발지 포트 ${gwEsc(r.srcPort)} (정책에 안 넣음)</div>` : ''}</td><td class="l" style="color:#64748b">${gwEsc(r.desc)}</td>`}
+      ${T.map(t => cell(r, t)).join('')}${man ? `<td><button class="btn btn-outline btn-sm" onclick="FA.rows.splice(${i},1);FA.rows.forEach((x,k)=>x.no=k+1);FA.touched=new Set();faSuggest(true);faRenderStep1()">✕</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="${5 + T.length}" style="padding:16px;text-align:center;color:#9ca3af">요청 내역 표를 찾지 못했습니다</td></tr>`}</tbody></table></div>
+    ${man ? `<button class="btn btn-outline btn-sm" style="margin-top:8px" onclick="FA.rows.push({no:FA.rows.length+1,src:'',dst:'',dstPort:'',desc:''});faRenderStep1()">＋ 줄 추가</button>` : ''}
+    <div style="display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap">
+      <span style="font-size:12.5px;color:#374151">${T.map((t, j) => cnt[j] ? `${gwEsc(t.name)} <b>${cnt[j]}건</b>` : '').filter(Boolean).join(' · ') || '<span style="color:#9ca3af">선택한 방화벽 없음</span>'}</span>
+      <span style="margin-left:auto;display:flex;gap:6px"><button class="btn btn-outline" onclick="faCancel()">취소</button><button class="btn btn-primary" id="faNext" onclick="faNext()">다음 ▶ 정책 만들기</button></span>
+    </div>
+  </div>`;
+}
+function faTogglePick(no, key, on) { FA.touched.add(no); (FA.pick[no] ||= new Set()); on ? FA.pick[no].add(key) : FA.pick[no].delete(key); faRenderStep1(); }
+function faPickCol(key, on) { FA.rows.forEach(r => { FA.touched.add(r.no); (FA.pick[r.no] ||= new Set()); on ? FA.pick[r.no].add(key) : FA.pick[r.no].delete(key); }); faRenderStep1(); }
+function faCancel() { faStopPoll(); FA.step = 0; FA.batchId = null; document.getElementById('faStep').innerHTML = ''; faLoadBatches(); }
+const faAscii = docNo => { const x = String(docNo || '').replace(/[^\x21-\x7E]+/g, '').replace(/^[-_.]+/, ''); return x ? 'FW-' + x : 'FW-REQ'; };
+// 2단계로: 묶음을 만들고, 방화벽별로 정책을 대기열에 생성
+async function faNext() {
+  const jobs = FA.targets.map(t => ({ t, rows: FA.rows.filter(r => FA.pick[r.no]?.has(t.key) && r.src.trim() && r.dst.trim()) })).filter(x => x.rows.length);
+  if (!jobs.length) { alert('정책을 넣을 방화벽을 하나 이상 체크하세요 (출발지·목적지가 있는 줄만)'); return; }
+  const btn = document.getElementById('faNext'); btn.disabled = true; btn.textContent = '정책 만드는 중…';
+  const notes = [];
+  try {
+    const d = FA.doc || {}, docNo = d.doc_no || '';
+    const { id } = await api('POST', '/api/fw-batches', { doc_no: docNo, doc_id: d.doc_id, title: d.title || (FA.mode === 'manual' ? '직접 입력' : ''), source: { doc: d, rows: FA.rows, pick: Object.fromEntries(Object.entries(FA.pick).map(([k, v]) => [k, [...v]])) } });
+    FA.batchId = id;
+    for (const { t, rows } of jobs) {
+      if (t.kind === 'azure') await faMakeAzure(t, rows, docNo, notes);
+      else await faMakeBluemax(t, rows, docNo, notes);
+    }
+    FA.notes = notes; FA.step = 2;
+    await faLoadBatch(); faLoadBatches();
+  } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = '다음 ▶ 정책 만들기'; }
+}
+async function faRcgs(pid, refresh) {
+  if (!FA.rcgs[pid] || refresh) FA.rcgs[pid] = await api('GET', `/api/azure/rcgs?policy=${encodeURIComponent(pid)}${refresh ? '&refresh=1' : ''}`);
+  return FA.rcgs[pid];
+}
+function faFindCol(pid, dir) { const keep = AZ.rcgs; AZ.rcgs = FA.rcgs[pid] || []; try { return azFindCollection('network', dir); } finally { AZ.rcgs = keep; } }
+async function faMakeAzure(t, rows, docNo, notes) {
+  await faRcgs(t.id);
+  const all = FA.rows.map(r => rows.includes(r) ? { src: r.src, dst: r.dst, srcPort: r.srcPort, dstPort: r.dstPort, desc: r.desc } : { src: '', dst: '', dstPort: '' });
+  const { rows: info, cands } = azDocCandidates(all, docNo);
+  for (const x of info) if (rows.some(r => r.no === x.no) && !x.az) notes.push(`☁️ ${t.name} · 요청 #${x.no}: Azure 대역이 없어 만들지 않음`);
+  for (const x of info) if (x.note && rows.some(r => r.no === x.no)) notes.push(`☁️ ${t.name} · 요청 #${x.no}: ${x.note}`);
+  for (const c of cands) {
+    const form = azDocForm(c);
+    try {
+      const { matches } = await api('POST', '/api/azure/same-endpoints', { policy_id: t.id, rule_type: 'network', form });
+      const m = matches.find(x => x.same_proto);
+      if (m && !m.add_ports.length) { notes.push(`☁️ ${t.name} · ${c.name}: '${m.rule}'에 같은 포트가 이미 있어 만들지 않음`); continue; }
+      if (m) {
+        if (m.where === 'queue') await api('POST', `/api/azure/queue/${m.queue_id}/add-ports`, { ports: m.add_ports });
+        else await api('POST', '/api/azure/queue', { op: 'merge', target_rule: m.rule, policy_id: t.id, policy_name: t.name, rcg_name: m.rcg, collection_name: m.collection, rule_type: 'network', form: { ...form, ports: m.add_ports.join(',') }, batch_id: FA.batchId });
+        notes.push(`☁️ ${t.name} · ${c.name}: Source·Destination이 같은 '${m.rule}'에 포트 ${m.add_ports.join(',')}만 추가`); continue;
+      }
+      const hit = faFindCol(t.id, c.dir);
+      if (!hit) { notes.push(`❌ ☁️ ${t.name} · ${c.name}: ${AZ_DIR_LABEL[c.dir]} 규칙 컬렉션을 찾지 못함`); continue; }
+      await api('POST', '/api/azure/queue', { policy_id: t.id, policy_name: t.name, rcg_name: hit.g.name, collection_name: hit.c.name, rule_type: 'network', form, batch_id: FA.batchId });
+      c.warns.forEach(w => notes.push(`☁️ ${t.name} · ${c.name}: ${w}`));
+    } catch (e) { notes.push(`❌ ☁️ ${t.name} · ${c.name}: ${e.message}`); }
+  }
+}
+async function faMakeBluemax(t, rows, docNo, notes) {
+  const base = faAscii(docNo);
+  for (const r of rows) {
+    const pick = txt => azAddrSplit(txt).map(x => ({ x, a: FWA.parseAddr(x) }));
+    const S = pick(r.src), D = pick(r.dst), bad = [...S, ...D].filter(o => !o.a || o.a.domain).map(o => o.x);
+    const ip = o => o.a.any ? '*' : azAzureAddr(o.x);
+    const src = [...new Set(S.filter(o => o.a && !o.a.domain).map(ip))], dst = [...new Set(D.filter(o => o.a && !o.a.domain).map(ip))];
+    const pg = azPortGroups(r.dstPort), svcs = Object.entries(pg).flatMap(([p, ports]) => ports.map(port => ({ proto: p, port })));
+    const tag = `🧱 ${t.name} · 요청 #${r.no}`;
+    if (bad.length) notes.push(`${tag}: IP로 읽을 수 없어 뺐음 — ${bad.join(', ')}`);
+    if (!src.length || !dst.length) { notes.push(`❌ ${tag}: 출발지/목적지 IP가 없어 만들지 않음`); continue; }
+    if (!svcs.length) { notes.push(`❌ ${tag}: 목적지 포트가 비어 있어 만들지 않음`); continue; }
+    const name = `${base}-R${r.no}`.slice(0, 31);
+    const form = { name, description: [docNo, r.desc].filter(Boolean).join(' · ').slice(0, 200), source: src.join(','), dest: dst.join(','), svcs };
+    try {
+      const a = await api('POST', `/api/farm/${t.id}/analyze`, { form });
+      const same = a.same.find(x => x.where === 'device') || a.same[0];
+      if (same && !same.add_svcs.length) { notes.push(`${tag}: '${same.rule}'에 같은 서비스가 이미 있어 만들지 않음`); continue; }
+      if (same) {
+        await api('POST', `/api/farm/${t.id}/queue`, { op: 'merge', form: { ...form, svcs: same.add_svcs }, target_rule_id: same.rule_id, target_queue_id: same.queue_id, batch_id: FA.batchId });
+        notes.push(`${tag}: Source·Destination이 같은 '${same.rule}'에 서비스 ${same.add_svcs.map(fpSvcText).join(', ')}만 추가`); continue;
+      }
+      await api('POST', `/api/farm/${t.id}/queue`, { form, batch_id: FA.batchId });
+    } catch (e) { notes.push(`❌ ${tag}: ${e.message}`); }
+  }
+}
+async function faOpenBatch(id) { faStopPoll(); FA.batchId = id; FA.step = 2; FA.notes = []; await faLoadTargets(); await faLoadBatch(); faLoadBatches(); }
+// 2단계: 묶음 상세 (방화벽별 정책) + 3단계: 일괄 적용
+async function faLoadBatch() {
+  if (!FA.batchId) return;
+  let r; try { r = await api('GET', `/api/fw-batches/${FA.batchId}`); } catch (e) { document.getElementById('faStep').innerHTML = `<div class="sp-box" style="color:#b91c1c">${gwEsc(e.message)}</div>`; return; }
+  FA.detail = r;
+  for (const pid of new Set(r.azure.map(q => q.policy_id))) await faRcgs(pid).catch(() => {});
+  faRenderStep2();
+  const running = (r.jobs.azure && !r.jobs.azure.finished && r.azure.some(q => ['applying', 'waiting'].includes(q.status))) || Object.entries(r.jobs.farm).some(([, j]) => j && !j.finished) || [...r.azure, ...Object.values(r.farm).flat()].some(q => ['applying', 'waiting'].includes(q.status));
+  if (running && !FA.poll) FA.poll = setInterval(faLoadBatch, 3000);
+  if (!running && FA.poll) { clearInterval(FA.poll); FA.poll = null; faLoadBatches(); }
+}
+const FA_ST = { pending: ['대기', 'pending'], applying: ['적용 중', 'applying'], waiting: ['Azure 반영 중', 'waiting'], done: ['완료', 'done'], failed: ['실패', 'failed'], unknown: ['확인 필요', 'unknown'], canceled: ['취소', 'pending'] };
+const faEditable = q => ['pending', 'failed', 'unknown'].includes(q.status);
+const faDirOf = col => (String(col || '').match(/(inbound|outbound|azure-local)$/i) || [])[1]?.toLowerCase() || '';
+function faStatus(q) { const [l, c] = FA_ST[q.status] || [q.status, 'pending']; return `<span class="az-st az-st-${c}">${l}</span>${q.error ? `<div style="font-size:10.5px;color:${q.status === 'failed' ? '#b91c1c' : '#64748b'};max-width:260px;white-space:normal;margin-top:2px">${gwEsc(q.error)}</div>` : ''}`; }
+function faNameInput(q, kind, dev) {
+  if (q.op === 'merge') return `<span class="az-st az-st-applying">🔗 ${kind === 'azure' ? '포트' : '서비스'} 추가</span> <b>${gwEsc(q.rule_name)}</b>`;
+  if (!faEditable(q)) return `<b>${gwEsc(q.rule_name)}</b>`;
+  return `<input value="${gwEsc(q.rule_name)}" maxlength="${kind === 'azure' ? 200 : 31}" onchange="faRename('${kind}', ${dev ?? 'null'}, ${q.id}, this)" style="width:170px;padding:4px 6px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:12px;font-family:ui-monospace,monospace" />`;
+}
+async function faRename(kind, dev, id, el) {
+  try { await api('PUT', kind === 'azure' ? `/api/azure/queue/${id}/patch` : `/api/farm/${dev}/queue/${id}/patch`, { name: el.value }); showToast('이름을 바꿨습니다'); faLoadBatch(); }
+  catch (e) { alert(e.message); faLoadBatch(); }
+}
+async function faAzDir(id, pid, dir) {
+  const hit = faFindCol(pid, dir);
+  if (!hit) { alert(`${AZ_DIR_LABEL[dir]} 규칙 컬렉션을 찾지 못했습니다`); faLoadBatch(); return; }
+  try { await api('PUT', `/api/azure/queue/${id}/patch`, { rcg_name: hit.g.name, collection_name: hit.c.name }); faLoadBatch(); } catch (e) { alert(e.message); }
+}
+async function faAzOverlap(id) {
+  const q = FA.detail.azure.find(x => x.id === id); if (!q) return;
+  try { const list = (await api('POST', '/api/azure/overlap', { queue_id: id })).overlaps; azOvShow(list, { title: list.length ? `⚠️ ${q.rule_name} — 겹치는 규칙 ${list.length}건` : `${q.rule_name} — 겹침 확인`, sub: list.length ? azOvSubText(list) : '' }); faLoadBatch(); } catch (e) { alert(e.message); }
+}
+function faUseFarm(dev) { FP.dev = String(dev); FP.queue = FA.detail.farm[dev] || []; }
+function faFpPos(dev, id) { faUseFarm(dev); fpPosOpen(id); }
+function faFpZone(dev, id) { faUseFarm(dev); fpZoneOpen(id); }
+function faFpOverlap(dev, id) { faUseFarm(dev); fpShowQueueOverlap(id); }
+async function faDelete(kind, dev, id) {
+  if (!confirm('이 정책을 목록에서 뺄까요? (장비에는 영향 없음)')) return;
+  try { await api('POST', kind === 'azure' ? '/api/azure/queue/delete' : `/api/farm/${dev}/queue/delete`, { ids: [id] }); faLoadBatch(); } catch (e) { alert(e.message); }
+}
+function faChecks() {
+  const r = FA.detail, out = [];
+  for (const [dev, rows] of Object.entries(r.farm)) for (const q of rows.filter(x => x.op === 'add' && faEditable(x))) {
+    if (!fpPosOf(q)?.pre_rule_id) out.push(`${q.rule_name}: 📍 위치 미지정`);
+    if (q.plan_error) out.push(`${q.rule_name}: 장비 정보를 읽지 못함 (${q.plan_error})`);
+    const n = fpZoneNeed(q); if (n) out.push(`${q.rule_name}: 🏷️ 객체 확인 필요 ${n}개`);
+  }
+  return out;
+}
+function faRenderStep2() {
+  const r = FA.detail, b = r.batch, doc = b.source?.doc || {};
+  const tName = (kind, id, fallback) => FA.targets.find(t => t.kind === kind && String(t.id) === String(id))?.name || fallback;
+  const pending = [...r.azure, ...Object.values(r.farm).flat()].filter(faEditable).length;
+  const total = r.azure.length + Object.values(r.farm).flat().length, done = [...r.azure, ...Object.values(r.farm).flat()].filter(q => q.status === 'done').length;
+  const checks = faChecks();
+  let html = `<div class="sp-box">
+    <div class="fa-steps"><span class="done">① 요청 확인 · 방화벽 선택</span><span class="${pending ? 'on' : 'done'}">② 정책 정보 확인·수정</span><span class="${!pending && total ? 'on' : ''}">③ 일괄 적용</span></div>
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:10px 0 4px">
+      <b style="font-size:15px">${b.doc_no ? '📄 ' + gwEsc(b.doc_no) : '✍️ 직접 입력'}</b><span style="font-size:12.5px;color:#64748b">${[b.title === '직접 입력' ? '' : b.title, doc.dept, doc.requester].filter(Boolean).map(gwEsc).join(' · ')}</span>
+      <span style="margin-left:auto;font-size:12px;color:#64748b">정책 ${total}개 · 완료 ${done}개</span>
+      <button class="btn btn-outline btn-sm" onclick="faLoadBatch()">🔄</button>
+    </div>
+    ${FA.notes.length ? `<div class="fa-notes">${FA.notes.map(n => `<div${n.startsWith('❌') ? ' style="color:#b91c1c"' : ''}>${gwEsc(n)}</div>`).join('')}</div>` : ''}`;
+  // Azure (정책별)
+  const azBy = {}; for (const q of r.azure) (azBy[q.policy_id] ||= []).push(q);
+  for (const [pid, rows] of Object.entries(azBy)) {
+    const j = r.jobs.azure;
+    html += `<div class="fa-fw"><div class="fa-fw-h">☁️ ${gwEsc(tName('azure', pid, rows[0].policy_name))} <span>Azure Firewall · ${rows.length}개</span>${j && rows.some(q => ['applying', 'waiting'].includes(q.status) || (j.finished && q.applied_at)) ? `<span class="fa-job">${j.finished ? '✔' : '⏳'} ${gwEsc(j.message || '')}</span>` : ''}</div>
+      <table class="sp-table fa-t"><thead><tr><th style="text-align:left">이름</th><th style="text-align:left">방향 → 규칙 컬렉션</th><th style="text-align:left">Source</th><th style="text-align:left">Destination</th><th style="text-align:left">서비스</th><th style="text-align:left">상태</th><th></th></tr></thead><tbody>` +
+      rows.map(q => { const sm = azRuleSummary(q), dir = faDirOf(q.collection_name), ed = faEditable(q) && q.op !== 'merge';
+        return `<tr><td class="l">${faNameInput(q, 'azure')}${q.overlap && q.status !== 'done' ? ` <button class="az-rel az-rel-${q.overlap.worst} az-ovb" onclick="faAzOverlap(${q.id})">⚠️ ${q.overlap.worst === 'same' ? '동일 규칙' : '겹침'} ${q.overlap.count}</button>` : ''}</td>
+          <td class="l">${ed ? `<select onchange="faAzDir(${q.id}, '${gwEsc(pid)}', this.value)" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px">${Object.entries(AZ_DIR_LABEL).map(([k, l]) => `<option value="${k}" ${k === dir ? 'selected' : ''}>${l}</option>`).join('')}${dir ? '' : '<option selected>직접 지정됨</option>'}</select>` : gwEsc(AZ_DIR_LABEL[dir] || '')}
+            <div style="font-size:10.5px;color:#64748b">${gwEsc(q.rcg_name)} › ${gwEsc(q.collection_name)}</div></td>
+          <td class="l"><code>${sm.src}</code></td><td class="l"><code>${sm.dst}</code></td><td class="l"><b>${sm.svc}</b></td><td class="l">${faStatus(q)}</td>
+          <td>${faEditable(q) ? `<button class="btn btn-outline btn-sm" onclick="faDelete('azure', null, ${q.id})">✕</button>` : ''}</td></tr>`; }).join('') + '</tbody></table></div>';
+  }
+  // Bluemax (장비별)
+  for (const [dev, rows] of Object.entries(r.farm)) {
+    const j = r.jobs.farm[dev];
+    html += `<div class="fa-fw"><div class="fa-fw-h">🧱 ${gwEsc(tName('bluemax', dev, '장비 #' + dev))} <span>Bluemax · ${rows.length}개</span>${j ? `<span class="fa-job">${j.finished ? '✔' : '⏳'} ${gwEsc(j.message || '')}</span>` : ''}</div>
+      <table class="sp-table fa-t"><thead><tr><th style="text-align:left">이름 <span style="font-weight:400;text-transform:none">(31자)</span></th><th style="text-align:left">Source</th><th style="text-align:left">Destination</th><th style="text-align:left">서비스</th><th style="text-align:left">📍 위치</th><th style="text-align:left">상태</th><th></th></tr></thead><tbody>` +
+      rows.map(q => { const ed = faEditable(q), add = q.op === 'add', ru = q.rule || {};
+        const zoneBtn = add && ed ? (fpZoneNeed(q) ? `<button class="btn btn-sm" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;font-weight:700;margin-top:4px" onclick="faFpZone(${dev}, ${q.id})">🏷️ 객체 확인 필요 ${fpZoneNeed(q)}</button>` : `<a href="javascript:void(0)" onclick="faFpZone(${dev}, ${q.id})" style="color:#7c3aed;font-size:11px">🏷️ 객체 확인 (Zone·이름)</a>`) : '';
+        const pos = fpPosOf(q), posCell = !add ? gwEsc(pos?.label || '') : !ed ? gwEsc(pos?.label || '-') : pos?.pre_rule_id ? `📍 ${gwEsc(pos.label)} <a href="javascript:void(0)" onclick="faFpPos(${dev}, ${q.id})" style="color:#7c3aed">변경</a>` : `<button class="btn btn-sm" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;font-weight:700" onclick="faFpPos(${dev}, ${q.id})">📍 위치 지정</button>`;
+        return `<tr><td class="l">${faNameInput(q, 'bluemax', dev)}${q.overlap && q.status !== 'done' ? ` <button class="az-rel az-rel-${q.overlap.worst} az-ovb" onclick="faFpOverlap(${dev}, ${q.id})">⚠️ ${q.overlap.worst === 'same' ? '동일 정책' : '겹침'} ${q.overlap.count}</button>` : ''}${ru.desc ? `<div style="font-size:10.5px;color:#9ca3af">${gwEsc(ru.desc)}</div>` : ''}</td>
+          <td class="l">${add && ed ? fpAddrCell(q, 'src') : `<code>${(ru.src || []).map(gwEsc).join('<br>')}</code>`}</td>
+          <td class="l">${add && ed ? fpAddrCell(q, 'dst') : `<code>${(ru.dst || []).map(gwEsc).join('<br>')}</code>`}<div>${zoneBtn}</div>${q.plan_error ? `<div style="font-size:10.5px;color:#b91c1c">${gwEsc(q.plan_error)}</div>` : ''}</td>
+          <td class="l" style="white-space:nowrap"><b>${(add ? ru.svcs : ru.addSvcs || []).map(fpSvcText).map(gwEsc).join('<br>')}</b></td>
+          <td class="l" style="font-size:11px;color:#64748b;max-width:230px">${posCell}</td><td class="l">${faStatus(q)}</td>
+          <td>${ed ? `<button class="btn btn-outline btn-sm" onclick="faDelete('bluemax', ${dev}, ${q.id})">✕</button>` : ''}</td></tr>`; }).join('') + '</tbody></table></div>';
+  }
+  if (!total) html += '<div style="padding:20px;text-align:center;color:#9ca3af">만들어진 정책이 없습니다</div>';
+  html += `<div class="fa-apply">
+      <div style="font-size:12.5px">${pending ? (checks.length ? `<b style="color:#b91c1c">적용 전에 확인할 것 ${checks.length}개</b><div style="color:#b91c1c;font-size:11.5px;margin-top:3px">${checks.slice(0, 8).map(gwEsc).join('<br>')}${checks.length > 8 ? `<br>외 ${checks.length - 8}개` : ''}</div>` : `<b style="color:#15803d">✔ ${pending}개 정책을 적용할 수 있습니다</b>`) : total ? '<b style="color:#15803d">✔ 적용할 항목이 없습니다 (모두 처리됨)</b>' : ''}</div>
+      <span style="margin-left:auto;display:flex;gap:6px;align-items:center">
+        <button class="btn btn-outline" onclick="faDiscard()">${pending ? '작업 삭제' : '목록에서 닫기'}</button>
+        ${pending ? `<button class="btn btn-primary fa-admin" ${checks.length ? 'disabled' : ''} onclick="faApply()" style="${currentUser?.role === 'admin' ? '' : 'display:none'}">▶ 선택한 방화벽에 일괄 적용</button>` : ''}
+      </span></div></div>`;
+  document.getElementById('faStep').innerHTML = html;
+}
+async function faApply() {
+  const r = FA.detail, pending = [...r.azure, ...Object.values(r.farm).flat()].filter(faEditable);
+  const by = {}; for (const q of r.azure.filter(faEditable)) by['☁️ ' + (q.policy_name || 'Azure')] = (by['☁️ ' + (q.policy_name || 'Azure')] || 0) + 1;
+  for (const [dev, rows] of Object.entries(r.farm)) { const n = rows.filter(faEditable).length; if (n) by['🧱 ' + (FA.targets.find(t => t.kind === 'bluemax' && String(t.id) === dev)?.name || dev)] = n; }
+  if (!confirm(`${pending.length}개 정책을 적용합니다.\n\n${Object.entries(by).map(([k, v]) => `${k}: ${v}개`).join('\n')}\n\n방화벽마다 동시에 진행됩니다 (Azure는 규칙 컬렉션 그룹마다 몇 분 걸림). 시작할까요?`)) return;
+  try { const s = await api('POST', `/api/fw-batches/${FA.batchId}/apply`, {}); showToast('적용 시작: ' + s.started.join(', ')); faLoadBatch(); }
+  catch (e) { alert(e.message); }
+}
+async function faDiscard() {
+  const r = FA.detail, pending = [...r.azure, ...Object.values(r.farm).flat()].filter(faEditable).length;
+  if (pending && !confirm(`적용하지 않은 정책 ${pending}개를 지우고 이 작업을 닫을까요?`)) return;
+  try { await api('DELETE', `/api/fw-batches/${FA.batchId}`); faCancel(); } catch (e) { alert(e.message); }
+}
+
 // ── 🏢 서버팜(Bluemax) 정책 ─────────────────────────────────
 const FP = { dev: null, devs: [], groups: [], queue: [], job: null, sel: new Set(), editId: null, poll: null, inited: false, live: null, lastPos: null };
 function fpStopPoll() { if (FP.poll) { clearInterval(FP.poll); FP.poll = null; } }
@@ -7981,7 +8327,7 @@ async function fpZoneLoad(save, refresh) {
     const r = await api('POST', `/api/farm/${FP.dev}/queue/${FPZ.id}/zones`, { zones: FPZ.zones, names: FPZ.names, save: !!save, refresh: !!refresh });
     if (!save && seq !== FPZ.seq) return;   // 더 최근 요청이 있으면 이 응답은 버림
     FPZ.plan = r.plan;   // 입력 중인 zones/names는 화면 값을 유지 (응답이 늦게 와도 덮어쓰지 않음)
-    if (save) { closeModal('fpZoneModal'); showToast('저장했습니다'); fpLoadQueue(); return; }
+    if (save) { closeModal('fpZoneModal'); showToast('저장했습니다'); fpAfterChange(); return; }
     fpZoneRender();
   } catch (e) { alert(e.message); }
 }
@@ -8073,12 +8419,12 @@ function fpPosRender() {
     <span style="margin-left:auto;display:flex;gap:6px"><button class="btn btn-outline" onclick="closeModal('fpPosModal')">취소</button><button class="btn btn-primary" id="fppSave" ${sel ? '' : 'disabled'} onclick="fpPosSave()">위치 저장</button></span>`;
 }
 async function fpPosSave() {
-  try { await api('PUT', `/api/farm/${FP.dev}/queue/${FPP.id}/position`, { pre_rule_id: FPP.pick, up_down: FPP.up }); closeModal('fpPosModal'); showToast('위치를 지정했습니다'); fpLoadQueue(); }
+  try { await api('PUT', `/api/farm/${FP.dev}/queue/${FPP.id}/position`, { pre_rule_id: FPP.pick, up_down: FPP.up }); closeModal('fpPosModal'); showToast('위치를 지정했습니다'); fpAfterChange(); }
   catch (e) { alert(e.message); }
 }
 async function fpShowQueueOverlap(id) {
   const q = FP.queue.find(x => x.id === id); if (!q) return;
-  try { const r = await api('POST', `/api/farm/${FP.dev}/analyze`, { queue_id: id }); fpOvShow(r.overlaps, { title: r.overlaps.length ? `⚠️ ${q.rule_name} — 겹치는 정책 ${r.overlaps.length}건` : `${q.rule_name} — 겹침 확인`, sub: r.overlaps.length ? azOvSubText(r.overlaps) : '' }); fpLoadQueue(); }
+  try { const r = await api('POST', `/api/farm/${FP.dev}/analyze`, { queue_id: id }); fpOvShow(r.overlaps, { title: r.overlaps.length ? `⚠️ ${q.rule_name} — 겹치는 정책 ${r.overlaps.length}건` : `${q.rule_name} — 겹침 확인`, sub: r.overlaps.length ? azOvSubText(r.overlaps) : '' }); fpAfterChange(); }
   catch (e) { alert(e.message); }
 }
 function fpEdit(id, copy) {
@@ -11367,12 +11713,14 @@ function switchTab(tab) {
   document.getElementById('fwcfgPage').style.display = tab === 'fwcfg' ? 'block' : 'none';
   document.getElementById('azurePage').style.display = tab === 'azure' ? 'block' : 'none';
   document.getElementById('farmPage').style.display = tab === 'farm' ? 'block' : 'none';
+  document.getElementById('fwapplyPage').style.display = tab === 'fwapply' ? 'block' : 'none';
+  if (tab !== 'fwapply' && typeof faStopPoll === 'function') faStopPoll();
   if (tab !== 'farm' && typeof fpStopPoll === 'function') fpStopPoll();
   if (tab !== 'azure') azStopPoll();
   document.getElementById('settingsPage').style.display = tab === 'settings' ? 'block' : 'none';
 
-  ['main','cable','ip','devices','fw','fwcfg','azure','farm','incident','conreq','conbox','gwinbox','spend','settings'].forEach(t => {
-    ['tab-'+t,'tab-'+t+'-s','tab-'+t+'-c','tab-'+t+'-ip','tab-'+t+'-d','tab-'+t+'-fw','tab-'+t+'-incident','tab-'+t+'-conreq','tab-'+t+'-conbox','tab-'+t+'-gwinbox','tab-'+t+'-spend','tab-'+t+'-fwcfg','tab-'+t+'-azure','tab-'+t+'-farm'].forEach(id => {
+  ['main','cable','ip','devices','fw','fwcfg','fwapply','azure','farm','incident','conreq','conbox','gwinbox','spend','settings'].forEach(t => {
+    ['tab-'+t,'tab-'+t+'-s','tab-'+t+'-c','tab-'+t+'-ip','tab-'+t+'-d','tab-'+t+'-fw','tab-'+t+'-incident','tab-'+t+'-conreq','tab-'+t+'-conbox','tab-'+t+'-gwinbox','tab-'+t+'-spend','tab-'+t+'-fwcfg','tab-'+t+'-azure','tab-'+t+'-farm','tab-'+t+'-fwapply'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.toggle('active', t === tab);
     });
@@ -11389,6 +11737,7 @@ function switchTab(tab) {
   if (tab === 'fwcfg') { loadFwCfg(); }
   if (tab === 'azure') { azInit(); }
   if (tab === 'farm') { fpInit(); }
+  if (tab === 'fwapply') { faInit(); }
   if (tab === 'conbox') { loadConBox(); setTimeout(()=>initColResize(document.querySelector('#conboxPage table'),'colWidths_conbox'),100); }
 }
 
@@ -11959,8 +12308,7 @@ const TAB_DEFS = [
   { key: 'devices',  label: '🔌 네트워크 장비' },
   { key: 'fw',       label: '🔥 방화벽 정책요청' },
   { key: 'fwcfg',    label: '🧱 방화벽 구성' },
-  { key: 'azure',    label: '☁️ Azure 정책' },
-  { key: 'farm',     label: '🏢 서버팜 정책' },
+  { key: 'fwapply',  label: '🛡️ 방화벽 정책 적용' },
   { key: 'incident', label: '🚨 장애 이력' },
   { key: 'conreq',   label: '📋 공사 요청' },
   { key: 'conbox',   label: '📬 공사 요청함' },
@@ -11968,7 +12316,7 @@ const TAB_DEFS = [
   { key: 'spend',    label: '💰 지출 현황' },
   { key: 'settings', label: '⚙️ 설정',            fixed: true },
 ];
-const TAB_PAGE_ID = { main:'mainPage', cable:'cablePage', ip:'ipPage', devices:'devicesPage', fw:'firewallPage', fwcfg:'fwcfgPage', azure:'azurePage', farm:'farmPage',
+const TAB_PAGE_ID = { main:'mainPage', cable:'cablePage', ip:'ipPage', devices:'devicesPage', fw:'firewallPage', fwcfg:'fwcfgPage', azure:'azurePage', farm:'farmPage', fwapply:'fwapplyPage',
   incident:'incidentPage', conreq:'conreqPage', conbox:'conboxPage', gwinbox:'gwinboxPage', spend:'spendPage', settings:'settingsPage' };
 
 function getHiddenTabs() {
@@ -11989,6 +12337,8 @@ const DEFAULT_TAB_ORDER = TAB_DEFS.map(d => d.key);
 function getTabOrder() {
   let saved = [];
   try { saved = JSON.parse(localStorage.getItem('tabOrder') || '[]') || []; } catch (e) {}
+  // Azure 정책·서버팜 정책 탭은 '방화벽 정책 적용'으로 합쳐짐 → 그 자리에
+  saved = [...new Set(saved.map(k => k === 'azure' ? 'fwapply' : k).filter(k => k !== 'farm'))];
   const known = saved.filter(k => DEFAULT_TAB_ORDER.includes(k));
   // 새로 추가된 탭은 기본 위치 근처(끝)에 붙임
   return [...known, ...DEFAULT_TAB_ORDER.filter(k => !known.includes(k))];
