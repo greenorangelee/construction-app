@@ -1391,7 +1391,8 @@ const bluemax = (() => {
   // 캐시만 비움 (로그인 세션은 유지 — 다시 로그인하면 14020이 나기 쉬움). 계정이 바뀐 경우 session:true
   function forget(id, opt) {
     if (opt?.session) sessions.delete(String(id));
-    for (const k of [...cache.keys()]) if (k.startsWith(id + ':')) cache.delete(k);
+    // 경로 기반 Zone·인터페이스 정보는 자주 안 바뀌므로 유지 (10분 캐시)
+    for (const k of [...cache.keys()]) if (k.startsWith(id + ':') && (opt?.session || !/^[^:]+:(zone:|interfaces$)/.test(k))) cache.delete(k);
   }
   return { call, cached, forget, loadDev };
 })();
@@ -2266,7 +2267,21 @@ const fpJob = (() => {
       srv: (r.srv || []).map(x => ({ srv_obj_id: x.srv_obj_id })),
       user: (r.user || []).map(u => { const o = { usr_obj_type: u.usr_obj_type }; for (const k of ['usr_obj_id', 'usr_grp_id', 'ip_map_usr_id', 'ip_map_svr_id', 'ip_map_grp_id', 'ad_map_usr', 'ad_map_grp', 'str_name']) if (u[k] != null) o[k] = u[k]; return o; }),
       device: (r.device || []).map(d => d.dvc_obj_type === 2 ? { dvc_obj_type: 2, dvc_grp_id: d.dvc_grp_id } : { dvc_obj_type: 1, dvc_obj_id: d.dvc_obj_id }),
-      app: (r.app || []).map(a => ({ app_obj_id: a.app_obj_id, app_obj_type: a.app_obj_type })), security_profile: spIds, tag: (r.tag || []).map(t => ({ tag_obj_id: t.tag_obj_id })), routing_marker: r.routing_marker?.id ?? 0 };
+      app: (r.app || []).map(a => ({ app_obj_id: a.app_obj_id, app_obj_type: a.app_obj_type })), security_profile: spIds, tag: (r.tag || []).map(t => ({ tag_obj_id: t.tag_obj_id })), routing_marker: r.routing_marker?.id ?? null };
+  }
+  // 라우팅 마커가 없는 정책: 장비가 받는 형식이 문서에 없어 (0은 13000 오류) 빼기 → null → -1 순서로 시도하고, 성공한 방식을 기억
+  const rmWay = new Map();
+  async function writeRule(dev, method, path, body) {
+    if (body.routing_marker) return bluemax.call(dev, method, path, body);
+    const ways = [rmWay.get(String(dev.id)), 'omit', 'null', 'neg'].filter((w, i, a) => w && a.indexOf(w) === i);
+    let last;
+    for (const w of ways) {
+      const b = { ...body };
+      if (w === 'omit') delete b.routing_marker; else b.routing_marker = w === 'null' ? null : -1;
+      try { const r = await bluemax.call(dev, method, path, b); rmWay.set(String(dev.id), w); return r; }
+      catch (e) { last = e; if (!(String(e.code) === '13000' && /routing/i.test(e.message))) throw e; }
+    }
+    throw last;
   }
   async function run(devId, rows, by) {
     const j = jobs.get(String(devId)), ids = rows.map(r => r.id);
@@ -2311,7 +2326,7 @@ const fpJob = (() => {
           if (p.kind === 'merge') {
             const body = toSetBody(p.raw); const have = new Set(body.srv.map(x => x.srv_obj_id));
             for (const s2 of p.srvs) if (!have.has(s2.srv_obj_id)) body.srv.push({ srv_obj_id: s2.srv_obj_id });
-            await bluemax.call(dev, 'PUT', `/po/fw/4/rules/${p.raw.fw_rule_id}`, body);
+            await writeRule(dev, 'PUT', `/po/fw/4/rules/${p.raw.fw_rule_id}`, body);
           } else {
             const pos = fpParsePos(p.q);
             if (!pos) throw new Error('정책 위치가 지정되지 않았습니다');
@@ -2321,7 +2336,7 @@ const fpJob = (() => {
             const tpl = rawById[pos.pre_rule_id] || Object.values(rawById).find(r => r.fw_grp_id === pos.fw_grp_id) || Object.values(rawById)[0] || {};
             const base = toSetBody({ ...tpl, name: p.rule.name, desc: p.rule.desc, action: 1, use: 1, src: [], dst: [], srv: [], user: [], device: [], app: [], tag: [], fw_grp_id: pos.fw_grp_id });
             const body = { ...base, src: p.src, dst: p.dst, srv: p.srv, up_down: pos.up_down, ...(pos.pre_rule_id ? { pre_rule_id: pos.pre_rule_id } : {}) };
-            await bluemax.call(dev, 'POST', '/po/fw/4/rules', body);
+            await writeRule(dev, 'POST', '/po/fw/4/rules', body);
           }
           staged = true; done.push(p);
         } catch (e) { await mark('failed', e.message.slice(0, 1000), [p.q.id]); }
@@ -2399,6 +2414,8 @@ app.get('/api/fw-batches/:id', authMiddleware, requireWrite, async (req, res) =>
     for (const r of farmRows) (farm[r.device_id] ||= []).push(r);
     for (const dev of Object.keys(farm)) {
       jobs.farm[dev] = fpJob.public(dev);
+      // 적용 작업 중이면 장비 요청이 작업 뒤로 줄을 서므로, 확인 정보(plan)는 건너뛰고 진행 상황만 바로 돌려줌
+      if (fpJob.running(dev) || !farm[dev].some(r => r.op === 'add' && ['pending', 'failed', 'unknown'].includes(r.status))) continue;
       const snap = await fpSnapshot(dev).catch(e => ({ err: e.message }));
       for (const r of farm[dev]) {
         if (snap.err) { r.plan_error = snap.err; continue; }
@@ -2427,7 +2444,7 @@ app.post('/api/fw-batches/:id/apply', authMiddleware, requireAdmin, async (req, 
     const probs = [];
     for (const [dev, rows] of Object.entries(byDev)) {
       if (fpJob.running(dev)) probs.push(`장비 #${dev}: 이미 적용 작업이 진행 중`);
-      const snap = await fpSnapshot(dev, true);
+      const snap = await fpSnapshot(dev);   // 작업이 시작되면 최신으로 다시 읽으므로 여기선 캐시(2분) 사용
       for (const q of rows.filter(x => x.op === 'add')) {
         if (!fpParsePos(q)) probs.push(`${q.rule_name}: 위치 미지정`);
         const pl = await fpRulePlan(dev, JSON.parse(q.rule), snap), n = fpPlanNeed(pl), ne = fpPlanNameErr(pl);

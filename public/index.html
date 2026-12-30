@@ -570,6 +570,14 @@
     .fa-fw-h > span { font-weight:400; font-size:12px; color:#64748b; }
     .fa-fw-h .fa-job { margin-left:auto; color:#6d28d9; }
     .fa-notes { background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:8px 12px; font-size:12px; color:#92400e; margin-top:8px; max-height:160px; overflow:auto; }
+    .fa-prog { border:1px solid #ddd6fe; background:#f5f3ff; border-radius:10px; padding:12px 14px; margin-top:10px; }
+    .fa-prog.ok { border-color:#bbf7d0; background:#f0fdf4; } .fa-prog.bad { border-color:#fecaca; background:#fef2f2; }
+    .fa-prog-h { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .fa-prog-h > span:not(.fa-spin) { font-size:12px; color:#475569; }
+    .fa-prog-r { display:grid; grid-template-columns:220px 1fr; gap:2px 12px; align-items:center; font-size:12.5px; margin-top:8px; }
+    .fa-prog-r > div { grid-column:1 / -1; }
+    .fa-prep { display:flex; gap:12px; align-items:flex-start; padding:12px 14px; border:1px solid #ddd6fe; background:#f5f3ff; border-radius:10px; width:100%; box-sizing:border-box; }
+    .fa-spin { width:18px; height:18px; flex:none; margin-top:2px; border:3px solid #ddd6fe; border-top-color:#7c3aed; border-radius:50%; animation:faspin .8s linear infinite; }
+    @keyframes faspin { to { transform:rotate(360deg); } }
     .fa-apply { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:16px; padding-top:14px; border-top:1px solid #e5e7eb; }
     .fpz { display:inline-block; font-size:10px; font-weight:700; padding:0 5px; border-radius:4px; border:1px solid transparent; margin-left:2px; vertical-align:1px; }
     .az-ovv { display:inline-block; font-size:11.5px; background:#f1f5f9; border-radius:5px; padding:0 6px; margin:0 2px 2px 0; }
@@ -7963,7 +7971,7 @@ function faRenderStep1() {
 }
 function faTogglePick(no, key, on) { FA.touched.add(no); (FA.pick[no] ||= new Set()); on ? FA.pick[no].add(key) : FA.pick[no].delete(key); faRenderStep1(); }
 function faPickCol(key, on) { FA.rows.forEach(r => { FA.touched.add(r.no); (FA.pick[r.no] ||= new Set()); on ? FA.pick[r.no].add(key) : FA.pick[r.no].delete(key); }); faRenderStep1(); }
-function faCancel() { faStopPoll(); FA.step = 0; FA.batchId = null; document.getElementById('faStep').innerHTML = ''; faLoadBatches(); }
+function faCancel() { faStopPoll(); FA.applyShown = false; FA.step = 0; FA.batchId = null; document.getElementById('faStep').innerHTML = ''; faLoadBatches(); }
 const FA_DOMAIN_RE = /^(\*\.)?([a-z0-9_-]+\.)+[a-z]{2,63}$/i;
 const faAscii = docNo => { const x = String(docNo || '').replace(/[^\x21-\x7E]+/g, '').replace(/^[-_.]+/, ''); return x ? 'FW-' + x : 'FW-REQ'; };
 // 2단계로: 묶음을 만들고, 방화벽별로 정책을 대기열에 생성
@@ -7980,7 +7988,7 @@ async function faNext() {
       if (t.kind === 'azure') await faMakeAzure(t, rows, docNo, notes);
       else await faMakeBluemax(t, rows, docNo, notes);
     }
-    FA.notes = notes; FA.step = 2;
+    FA.notes = notes; FA.step = 2; FA.applyShown = false;
     await faLoadBatch(); faLoadBatches();
   } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = '다음 ▶ 정책 만들기'; }
 }
@@ -8041,13 +8049,15 @@ async function faMakeBluemax(t, rows, docNo, notes) {
     } catch (e) { notes.push(`❌ ${tag}: ${e.message}`); }
   }
 }
-async function faOpenBatch(id) { faStopPoll(); FA.batchId = id; FA.step = 2; FA.notes = []; await faLoadTargets(); await faLoadBatch(); faLoadBatches(); }
+async function faOpenBatch(id) { faStopPoll(); FA.applyShown = false; FA.batchId = id; FA.step = 2; FA.notes = []; await faLoadTargets(); await faLoadBatch(); faLoadBatches(); }
 // 2단계: 묶음 상세 (방화벽별 정책) + 3단계: 일괄 적용
 async function faLoadBatch() {
   if (!FA.batchId) return;
   let r; try { r = await api('GET', `/api/fw-batches/${FA.batchId}`); } catch (e) { document.getElementById('faStep').innerHTML = `<div class="sp-box" style="color:#b91c1c">${gwEsc(e.message)}</div>`; return; }
   FA.detail = r;
   for (const pid of new Set(r.azure.map(q => q.policy_id))) await faRcgs(pid).catch(() => {});
+  if (FA.prep && !FA.prep.started) return;   // 서버가 아직 확인 중
+  if (FA.prep) { FA.prep = null; clearInterval(FA.tick); }
   faRenderStep2();
   const running = (r.jobs.azure && !r.jobs.azure.finished && r.azure.some(q => ['applying', 'waiting'].includes(q.status))) || Object.entries(r.jobs.farm).some(([, j]) => j && !j.finished) || [...r.azure, ...Object.values(r.farm).flat()].some(q => ['applying', 'waiting'].includes(q.status));
   if (running && !FA.poll) FA.poll = setInterval(faLoadBatch, 3000);
@@ -8121,7 +8131,7 @@ function faRenderStep2() {
   const total = r.azure.length + Object.values(r.farm).flat().length, done = [...r.azure, ...Object.values(r.farm).flat()].filter(q => q.status === 'done').length;
   const checks = faChecks();
   let html = `<div class="sp-box">
-    <div class="fa-steps"><span class="done">① 요청 확인 · 방화벽 선택</span><span class="${pending ? 'on' : 'done'}">② 정책 정보 확인·수정</span><span class="${!pending && total ? 'on' : ''}">③ 일괄 적용</span></div>
+    ${(() => { const s3 = FA.prep || FA.applyShown || faRunning(r) || (!pending && total); return `<div class="fa-steps"><span class="done">① 요청 확인 · 방화벽 선택</span><span class="${s3 ? 'done' : 'on'}">② 정책 정보 확인·수정</span><span class="${s3 ? 'on' : ''}">③ 일괄 적용</span></div>`; })()}
     <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:10px 0 4px">
       <b style="font-size:15px">${b.doc_no ? '📄 ' + gwEsc(b.doc_no) : '✍️ 직접 입력'}</b><span style="font-size:12.5px;color:#64748b">${[b.title === '직접 입력' ? '' : b.title, doc.dept, doc.requester].filter(Boolean).map(gwEsc).join(' · ')}</span>
       <span style="margin-left:auto;font-size:12px;color:#64748b">정책 ${total}개 · 완료 ${done}개</span>
@@ -8156,7 +8166,9 @@ function faRenderStep2() {
           <td class="l" style="font-size:11px;color:#64748b;max-width:230px">${posCell}</td><td class="l">${faStatus(q, 'bluemax')}</td>
           <td>${ed ? `<button class="btn btn-outline btn-sm" onclick="faDelete('bluemax', ${dev}, ${q.id})">✕</button>` : ''}</td></tr>`; }).join('') + '</tbody></table></div>';
   }
+  html = html.replace('<div class="fa-fw">', faProgress(r, tName) + '<div class="fa-fw">');
   if (!total) html += '<div style="padding:20px;text-align:center;color:#9ca3af">만들어진 정책이 없습니다</div>';
+  if (FA.prep || faRunning(r)) { document.getElementById('faStep').innerHTML = html.replace(/<table class="sp-table fa-t">/g, '<table class="sp-table fa-t" style="pointer-events:none;opacity:.75">') + '</div>'; return; }
   html += `<div class="fa-apply">
       <div style="font-size:12.5px">${pending ? (checks.length ? `<b style="color:#b91c1c">적용 전에 확인할 것 ${checks.length}개</b><div style="color:#b91c1c;font-size:11.5px;margin-top:3px">${checks.slice(0, 8).map(gwEsc).join('<br>')}${checks.length > 8 ? `<br>외 ${checks.length - 8}개` : ''}</div>` : `<b style="color:#15803d">✔ ${pending}개 정책을 적용할 수 있습니다</b>`) : total ? '<b style="color:#15803d">✔ 적용할 항목이 없습니다 (모두 처리됨)</b>' : ''}</div>
       <span style="margin-left:auto;display:flex;gap:6px;align-items:center">
@@ -8165,13 +8177,48 @@ function faRenderStep2() {
       </span></div></div>`;
   document.getElementById('faStep').innerHTML = html;
 }
+function faRunning(r) {
+  return (r.jobs.azure && !r.jobs.azure.finished && r.azure.some(q => ['applying', 'waiting'].includes(q.status))) || Object.entries(r.jobs.farm).some(([dev, j]) => j && !j.finished && (r.farm[dev] || []).length)
+    || [...r.azure, ...Object.values(r.farm).flat()].some(q => ['applying', 'waiting'].includes(q.status));
+}
+// ③ 일괄 적용 진행 상황: 준비(서버 확인) → 방화벽별 진행 막대·메시지 → 결과 요약
+function faProgress(r, tName) {
+  const bar = (pct, color) => `<div style="height:6px;background:#ede9fe;border-radius:3px;overflow:hidden;margin-top:4px"><div style="height:100%;width:${Math.max(3, Math.min(100, pct))}%;background:${color};transition:width .4s"></div></div>`;
+  if (FA.prep?.started) return `<div class="fa-prog"><div class="fa-prog-h"><span class="fa-spin"></span><b>적용을 시작했습니다</b><span>진행 상황 불러오는 중… (${FA.prep.names.map(gwEsc).join(', ')})</span></div></div>`;
+  if (FA.prep) {
+    const sec = Math.round((Date.now() - FA.prep.t0) / 1000);
+    return `<div class="fa-prog"><div class="fa-prog-h"><span class="fa-spin"></span><b>적용 준비 중… ${sec}초</b><span>각 방화벽의 최신 정책·객체를 다시 읽고 위치·Zone·이름을 확인한 뒤 적용을 시작합니다</span></div>
+      ${FA.prep.names.map(n => `<div class="fa-prog-r"><b>${gwEsc(n)}</b><span style="color:#64748b">장비 확인 중…</span>${bar(8 + (sec % 10) * 2, '#a78bfa')}</div>`).join('')}</div>`;
+  }
+  const rows = [];
+  const azRows = r.azure;
+  if (azRows.length) {
+    const j = r.jobs.azure, running = j && !j.finished && azRows.some(q => ['applying', 'waiting'].includes(q.status));
+    const done = azRows.filter(q => q.status === 'done').length, fail = azRows.filter(q => ['failed', 'unknown'].includes(q.status)).length;
+    if (running || FA.applyShown) rows.push({ name: '☁️ ' + (azRows[0].policy_name || 'Azure'), running, msg: running ? (j.message || '진행 중') : '', pct: running && j.total ? (j.step / j.total) * 100 : 100, done, fail, total: azRows.length });
+  }
+  for (const [dev, list] of Object.entries(r.farm)) {
+    const j = r.jobs.farm[dev], running = j && !j.finished;
+    const done = list.filter(q => q.status === 'done').length, fail = list.filter(q => ['failed', 'unknown'].includes(q.status)).length;
+    if (running || FA.applyShown) rows.push({ name: '🧱 ' + tName('bluemax', dev, '장비 #' + dev), running, msg: running ? (j.message || '진행 중') : (j?.message || ''), pct: running && j.total ? (j.step / j.total) * 100 : 100, done, fail, total: list.length });
+  }
+  if (!rows.length) return '';
+  const any = rows.some(x => x.running), tf = rows.reduce((a, x) => a + x.fail, 0), td = rows.reduce((a, x) => a + x.done, 0);
+  return `<div class="fa-prog${!any && tf ? ' bad' : !any ? ' ok' : ''}"><div class="fa-prog-h">${any ? '<span class="fa-spin"></span><b>적용 중</b><span>자동으로 새로고침됩니다 — 창을 닫아도 서버에서 계속 진행됩니다</span>' : tf ? `<b>❌ 적용 끝 — 실패 ${tf}개</b><span>아래 상태 칸의 오류를 확인하세요. 고친 뒤 다시 적용할 수 있습니다</span>` : `<b>✅ 적용 완료</b><span>${td}개 정책이 적용되었습니다</span>`}</div>
+    ${rows.map(x => `<div class="fa-prog-r"><b>${gwEsc(x.name)}</b><span style="color:${x.running ? '#6d28d9' : x.fail ? '#b91c1c' : '#15803d'}">${x.running ? gwEsc(x.msg) : x.fail ? `실패 ${x.fail} · 완료 ${x.done} / ${x.total}` : `완료 ${x.done} / ${x.total}`}</span>${x.running ? bar(x.pct, '#7c3aed') : ''}</div>`).join('')}</div>`;
+}
 async function faApply() {
   const r = FA.detail, pending = [...r.azure, ...Object.values(r.farm).flat()].filter(faEditable);
   const by = {}; for (const q of r.azure.filter(faEditable)) by['☁️ ' + (q.policy_name || 'Azure')] = (by['☁️ ' + (q.policy_name || 'Azure')] || 0) + 1;
   for (const [dev, rows] of Object.entries(r.farm)) { const n = rows.filter(faEditable).length; if (n) by['🧱 ' + (FA.targets.find(t => t.kind === 'bluemax' && String(t.id) === dev)?.name || dev)] = n; }
   if (!confirm(`${pending.length}개 정책을 적용합니다.\n\n${Object.entries(by).map(([k, v]) => `${k}: ${v}개`).join('\n')}\n\n방화벽마다 동시에 진행됩니다 (Azure는 규칙 컬렉션 그룹마다 몇 분 걸림). 시작할까요?`)) return;
-  try { const s = await api('POST', `/api/fw-batches/${FA.batchId}/apply`, {}); showToast('적용 시작: ' + s.started.join(', ')); faLoadBatch(); }
-  catch (e) { alert(e.message); }
+  // 누르는 즉시 ③ 단계로: 서버가 장비 정보를 다시 읽고 확인하는 동안(수 초~수십 초) 진행 표시
+  FA.prep = { t0: Date.now(), names: Object.keys(by) }; FA.applyShown = true;
+  faRenderStep2(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  clearInterval(FA.tick); FA.tick = setInterval(() => { if (FA.prep) faRenderStep2(); else clearInterval(FA.tick); }, 1000);
+  try { const s = await api('POST', `/api/fw-batches/${FA.batchId}/apply`, {}); FA.prep.started = s.started; faRenderStep2(); }
+  catch (e) { clearInterval(FA.tick); FA.prep = null; FA.applyShown = false; alert(e.message); }
+  faLoadBatch();
 }
 async function faDiscard() {
   const r = FA.detail, pending = [...r.azure, ...Object.values(r.farm).flat()].filter(faEditable).length;
