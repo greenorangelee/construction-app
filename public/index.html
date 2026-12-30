@@ -7964,6 +7964,7 @@ function faRenderStep1() {
 function faTogglePick(no, key, on) { FA.touched.add(no); (FA.pick[no] ||= new Set()); on ? FA.pick[no].add(key) : FA.pick[no].delete(key); faRenderStep1(); }
 function faPickCol(key, on) { FA.rows.forEach(r => { FA.touched.add(r.no); (FA.pick[r.no] ||= new Set()); on ? FA.pick[r.no].add(key) : FA.pick[r.no].delete(key); }); faRenderStep1(); }
 function faCancel() { faStopPoll(); FA.step = 0; FA.batchId = null; document.getElementById('faStep').innerHTML = ''; faLoadBatches(); }
+const FA_DOMAIN_RE = /^(\*\.)?([a-z0-9_-]+\.)+[a-z]{2,63}$/i;
 const faAscii = docNo => { const x = String(docNo || '').replace(/[^\x21-\x7E]+/g, '').replace(/^[-_.]+/, ''); return x ? 'FW-' + x : 'FW-REQ'; };
 // 2단계로: 묶음을 만들고, 방화벽별로 정책을 대기열에 생성
 async function faNext() {
@@ -8016,12 +8017,14 @@ async function faMakeBluemax(t, rows, docNo, notes) {
   const base = faAscii(docNo);
   for (const r of rows) {
     const pick = txt => azAddrSplit(txt).map(x => ({ x, a: FWA.parseAddr(x) }));
-    const S = pick(r.src), D = pick(r.dst), bad = [...S, ...D].filter(o => !o.a || o.a.domain).map(o => o.x);
-    const ip = o => o.a.any ? '*' : azAzureAddr(o.x);
-    const src = [...new Set(S.filter(o => o.a && !o.a.domain).map(ip))], dst = [...new Set(D.filter(o => o.a && !o.a.domain).map(ip))];
+    const okDom = o => o.a?.domain && FA_DOMAIN_RE.test(o.x.trim());
+    const S = pick(r.src), D = pick(r.dst), bad = [...S, ...D].filter(o => !o.a || (o.a.domain && !okDom(o))).map(o => o.x);
+    const ip = o => o.a.domain ? o.x.trim().toLowerCase() : o.a.any ? '*' : azAzureAddr(o.x);
+    const use = o => o.a && (!o.a.domain || okDom(o));
+    const src = [...new Set(S.filter(use).map(ip))], dst = [...new Set(D.filter(use).map(ip))];
     const pg = azPortGroups(r.dstPort), svcs = Object.entries(pg).flatMap(([p, ports]) => ports.map(port => ({ proto: p, port })));
     const tag = `🧱 ${t.name} · 요청 #${r.no}`;
-    if (bad.length) notes.push(`${tag}: IP로 읽을 수 없어 뺐음 — ${bad.join(', ')}`);
+    if (bad.length) notes.push(`${tag}: IP·도메인으로 읽을 수 없어 뺐음 — ${bad.join(', ')}`);
     if (!src.length || !dst.length) { notes.push(`❌ ${tag}: 출발지/목적지 IP가 없어 만들지 않음`); continue; }
     if (!svcs.length) { notes.push(`❌ ${tag}: 목적지 포트가 비어 있어 만들지 않음`); continue; }
     const name = `${base}-R${r.no}`.slice(0, 31);
@@ -8348,21 +8351,22 @@ function fpZoneRender() {
   // 입력 중인 칸의 포커스·커서 위치를 다시 그린 뒤에도 유지
   const ae = document.activeElement, fk = ae?.dataset?.k, fs = fk ? ae.selectionStart : null;
   setTimeout(() => { if (fk) { const el = document.querySelector(`#fpZoneBody input[data-k="${CSS.escape(fk)}"]`); if (el) { el.focus(); try { el.setSelectionRange(fs, fs); } catch (e) {} } } }, 0);
-  const rows = [...FPZ.plan.src.map(p => ({ ...p, kind: 'Source' })), ...FPZ.plan.dst.map(p => ({ ...p, kind: 'Destination' }))];
+  const rows = [...FPZ.plan.src.map(p => ({ ...p, side: 'Source' })), ...FPZ.plan.dst.map(p => ({ ...p, side: 'Destination' }))];
   const srv = FPZ.plan.srv || [];
   const need = rows.filter(p => p.status === 'need').length, nerr = [...rows, ...srv].filter(p => p.name_err).length;
   const nameCell = (k, p) => p.status === 'reuse' ? `<span style="color:#64748b">♻️ 재사용 <b>${gwEsc(p.obj)}</b></span>` : fpNameInput(k, p);
   document.getElementById('fpZoneBody').innerHTML = `
-    <div style="font-size:12px;color:#64748b;margin-bottom:8px">같은 값의 객체가 장비에 있으면 재사용하고, 없으면 새로 만듭니다. 새 주소 객체 이름은 <b>호스트명_IP</b> 형식입니다 (예: ksm-erp_192.168.0.5) — 호스트명만 입력하세요. 서비스 이름은 비워 두면 회색 기본 이름으로 만듭니다.</div>
+    <div style="font-size:12px;color:#64748b;margin-bottom:8px">같은 값의 객체가 장비에 있으면 재사용하고, 없으면 새로 만듭니다. IP는 호스트·네트워크 객체로, 도메인(예: spamout.ksm.co.kr)은 <b>도메인 객체</b>로 만듭니다. IP 객체 이름은 <b>호스트명_IP</b> 형식(예: ksm-erp_192.168.0.5)이라 호스트명만 입력하고, 도메인 객체 이름은 비워 두면 도메인 그대로 씁니다. 도메인은 Zone을 직접 골라 주세요. 서비스 이름은 비워 두면 회색 기본 이름으로 만듭니다.</div>
     <div style="font-weight:700;font-size:13px;margin:6px 0">주소 객체</div>
-    <table class="sp-table" style="font-size:12.5px"><thead><tr><th style="text-align:left">구분</th><th style="text-align:left">주소</th><th style="text-align:left">자동 판단</th><th style="text-align:left">Zone</th><th style="text-align:left;width:32%">객체 이름</th></tr></thead><tbody>` +
-    rows.map(p => p.any ? `<tr><td class="l">${p.kind}</td><td class="l"><code>${gwEsc(p.v)}</code></td><td class="l" colspan="3" style="color:#64748b">ANY — 객체 없이 전체</td></tr>` : `<tr${p.status === 'need' || p.name_err ? ' style="background:#fef2f2"' : ''}>
-      <td class="l">${p.kind}</td><td class="l"><code>${gwEsc(p.v)}</code></td>
-      <td class="l">${p.auto ? `<b>${FP_ZONE[p.auto]}</b> <span style="color:#9ca3af">(${gwEsc(p.ifc)})</span>` : `<span style="color:#b91c1c">판단 못 함${p.ifc ? ` (${gwEsc(p.ifc)}: Zone 없음)` : ''}</span>`}</td>
+    <table class="sp-table" style="font-size:12.5px"><thead><tr><th style="text-align:left">구분</th><th style="text-align:left">주소</th><th style="text-align:left">객체 종류</th><th style="text-align:left">자동 판단</th><th style="text-align:left">Zone</th><th style="text-align:left;width:30%">객체 이름</th></tr></thead><tbody>` +
+    rows.map(p => p.any ? `<tr><td class="l">${p.side}</td><td class="l"><code>${gwEsc(p.v)}</code></td><td class="l" colspan="4" style="color:#64748b">ANY — 객체 없이 전체</td></tr>` : `<tr${p.status === 'need' || p.name_err ? ' style="background:#fef2f2"' : ''}>
+      <td class="l">${p.side}</td><td class="l"><code>${gwEsc(p.v)}</code></td>
+      <td class="l"><span class="fpz" style="color:${p.kind === 'domain' ? '#0f766e;background:#f0fdfa' : '#334155;background:#f1f5f9'}">${({ host: '호스트', network: '네트워크', range: '범위', domain: '도메인' })[p.kind] || ''}</span></td>
+      <td class="l">${p.kind === 'domain' ? '<span style="color:#64748b">도메인 — 직접 선택</span>' : p.auto ? `<b>${FP_ZONE[p.auto]}</b> <span style="color:#9ca3af">(${gwEsc(p.ifc)})</span>` : `<span style="color:#b91c1c">판단 못 함${p.ifc ? ` (${gwEsc(p.ifc)}: Zone 없음)` : ''}</span>`}</td>
       <td class="l"><select onchange="fpZoneSet('${gwEsc(p.v)}', this.value)" style="padding:4px 6px;border:1.5px solid ${p.status === 'need' ? '#fca5a5' : '#e5e7eb'};border-radius:6px;font-size:12.5px">
         <option value="">${p.auto ? `자동 (${FP_ZONE[p.auto]})` : '— 선택 —'}</option>${[1, 2, 3, 5].map(z => `<option value="${z}" ${p.override === z ? 'selected' : ''}>${FP_ZONE[z]}</option>`).join('')}</select>
         ${p.status === 'create' ? `<div style="font-size:10.5px;color:#15803d;margin-top:2px">🆕 ${FP_ZONE[p.zone]} 객체로 생성</div>` : p.status === 'need' ? '<div style="font-size:10.5px;color:#b91c1c;margin-top:2px">Zone을 골라야 합니다</div>' : ''}</td>
-      <td class="l">${p.status === 'reuse' ? nameCell('a:' + p.v, p) : fpHostInput('a:' + p.v, p)}${p.others?.length ? `<div style="font-size:10.5px;color:#9ca3af">같은 IP 다른 Zone: ${p.others.map(gwEsc).join(', ')}</div>` : ''}</td></tr>`).join('') + '</tbody></table>' +
+      <td class="l">${p.status === 'reuse' ? nameCell('a:' + p.v, p) : p.kind === 'domain' ? fpNameInput('a:' + p.v, p) : fpHostInput('a:' + p.v, p)}${p.others?.length ? `<div style="font-size:10.5px;color:#9ca3af">같은 IP 다른 Zone: ${p.others.map(gwEsc).join(', ')}</div>` : ''}</td></tr>`).join('') + '</tbody></table>' +
     `<div style="font-weight:700;font-size:13px;margin:14px 0 6px">서비스 객체</div>
     <table class="sp-table" style="font-size:12.5px"><thead><tr><th style="text-align:left">서비스</th><th style="text-align:left">처리</th><th style="text-align:left;width:40%">객체 이름</th></tr></thead><tbody>` +
     srv.map(p => p.status === 'any' ? `<tr><td class="l"><code>ANY</code></td><td class="l" colspan="2" style="color:#64748b">객체 없이 전체</td></tr>` : `<tr${p.name_err ? ' style="background:#fef2f2"' : ''}>

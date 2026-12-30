@@ -1819,10 +1819,10 @@ async function fpSnapshot(devId, refresh) {
   return bluemax.cached(devId, 'farmsnap', 120e3, async () => {
     const dev = await bluemax.loadDev(devId);
     const get = p => bluemax.call(dev, 'GET', p).catch(e => { e.path = p; throw e; });
-    const [hosts, nets, groups, srvs, srvGroups, fwGroups, rules, protos] = await Promise.all([
+    const [hosts, nets, groups, srvs, srvGroups, fwGroups, rules, protos, domains] = await Promise.all([
       get('/op/host/4/objects'), get('/op/network/4/objects'), get('/op/group/4/objects?q=' + encodeURIComponent('detail=1')).catch(() => []),
       get('/op/service/objects'), get('/op/service-group/objects?q=' + encodeURIComponent('detail=1')).catch(() => []),
-      get('/po/fw/4/groups'), get('/po/fw/4/rules'), get('/op/service/protocols')]);
+      get('/po/fw/4/groups'), get('/po/fw/4/rules'), get('/op/service/protocols'), get('/op/domain/4/objects').catch(() => [])]);
     const addr = {};   // id → { id, name, type, zone, toks:[{r}|{any}|{s}], ips:[표시] }
     const tokOf = (type, ipl) => {
       if (type === 1) { const ip = Array.isArray(ipl) ? ipl[0] : ipl?.ip_info1 || ipl; return ip ? [azAddrTok(String(ip))] : []; }
@@ -1831,6 +1831,7 @@ async function fpSnapshot(devId, refresh) {
       return [];
     };
     for (const o of [...(hosts || []), ...(nets || [])]) addr[o.addr_obj_id] = { id: o.addr_obj_id, name: o.name, type: o.addr_obj_type, zone: o.zone, toks: tokOf(o.addr_obj_type, o.ip_list), ips: tokOf(o.addr_obj_type, o.ip_list).map(t => t.t) };
+    for (const o of domains || []) if (o.dmn_name) addr[o.addr_obj_id] = { id: o.addr_obj_id, name: o.name, type: 5, zone: o.zone, domain: String(o.dmn_name).toLowerCase(), toks: [azAddrTok(o.dmn_name)], ips: [o.dmn_name] };
     for (const g of groups || []) addr[g.addr_obj_id] = { id: g.addr_obj_id, name: g.name, type: 4, zone: g.zone, members: (g.mmbr_obj || []).map(m => m.addr_obj_id), memberObjs: g.mmbr_obj || [] };
     const expandAddr = (id, seen = new Set()) => {
       const o = addr[id]; if (!o || seen.has(id)) return []; seen.add(id);
@@ -1858,13 +1859,15 @@ async function fpSnapshot(devId, refresh) {
     return { at: Date.now(), addr, srv, groups: (fwGroups || []).sort((a, b) => a.seq - b.seq), rules: list, protos: protos || [], expandAddr };
   });
 }
+// 도메인 객체로 만들 값 (예: spamout.ksm.co.kr, *.example.com)
+const FP_DOMAIN_RE = /^(\*\.)?([a-z0-9_-]+\.)+[a-z]{2,63}$/i;
 // 새 규칙(화면 입력) → 정규화
 function fpBuildRule(f) {
   const err = m => { const e = new Error(m); e.status = 400; throw e; };
   const name = s(f.name); if (!name) err('이름을 입력하세요'); if (name.length > 31) err('Bluemax 정책 이름은 31자 이하여야 합니다');
   const src = azSplit(f.source), dst = azSplit(f.dest);
   if (!src.length) err('Source를 입력하세요'); if (!dst.length) err('Destination을 입력하세요');
-  for (const v of [...src, ...dst]) { const t = azAddrTok(v); if (!t.any && !t.r) err(`IP/대역으로 읽을 수 없습니다: ${v}`); }
+  for (const v of [...src, ...dst]) { const t = azAddrTok(v); if (!t.any && !t.r && !FP_DOMAIN_RE.test(v)) err(`IP/대역/도메인으로 읽을 수 없습니다: ${v}`); }
   if (Array.isArray(f.svcs) && f.svcs.length) {   // [{proto, port}] 그대로 (요청서에서 프로토콜마다 포트가 다를 때)
     const svcs = [];
     for (const x of f.svcs) {
@@ -2025,18 +2028,32 @@ function fpNameCheck(custom, used) {
 async function fpAddrPlan(dev, snap, v, override, custom) {
   const t = azAddrTok(v);
   if (t.any) return { v, any: true, status: 'any' };
+  if (!t.r) {   // 도메인 → 도메인 객체 (Zone은 경로로 알 수 없으니 사람이 고름)
+    const dn = String(v).trim().toLowerCase(), zone = [1, 2, 3, 5].includes(+override) ? +override : null;
+    const same = Object.values(snap.addr).filter(o => o.type === 5 && o.domain === dn);
+    const pick = zone != null ? (same.find(o => o.zone === zone) || same.find(o => o.zone === 5)) : (same.length === 1 ? same[0] : same.find(o => o.zone === 5));
+    const base = { v, kind: 'domain', auto: null, ifc: '', override: zone, zone, others: same.filter(o => o !== pick).map(o => `${o.name} (${fpZoneName(o.zone)})`) };
+    if (pick) return { ...base, status: 'reuse', zone: pick.zone, obj: pick.name, obj_id: pick.id, obj_type: 5 };
+    const cn = s(custom), name = cn || dn.replace(/^\*\./, 'any.');
+    let name_err = null;
+    if (!/^[^\s'"<>\\]+$/.test(name)) name_err = '이름에 공백·따옴표는 쓸 수 없습니다';
+    else if (name.length > 255) name_err = '이름이 255자를 넘습니다';
+    else if (Object.values(snap.addr).some(o => o.name === name)) name_err = '장비에 같은 이름의 객체가 이미 있습니다';
+    return { ...base, status: zone == null ? 'need' : 'create', name, name_default: dn.replace(/^\*\./, 'any.'), name_custom: cn || null, name_err };
+  }
   const repIp = azN2ip(t.r[0] === t.r[1] ? t.r[0] : t.r[0] + 1);
   const auto = await fpZoneOf(dev, repIp);
   const zone = [1, 2, 3, 5].includes(+override) ? +override : auto.zone;
-  const same = Object.values(snap.addr).filter(o => o.type !== 4 && o.toks?.length === 1 && o.toks[0].r && o.toks[0].r[0] === t.r[0] && o.toks[0].r[1] === t.r[1]);
+  const same = Object.values(snap.addr).filter(o => o.type !== 4 && o.type !== 5 && o.toks?.length === 1 && o.toks[0].r && o.toks[0].r[0] === t.r[0] && o.toks[0].r[1] === t.r[1]);
   const pick = zone != null ? (same.find(o => o.zone === zone) || same.find(o => o.zone === 5)) : same.find(o => o.zone === 5);
-  const base = { v, auto: auto.zone, ifc: auto.ifc, override: [1, 2, 3, 5].includes(+override) ? +override : null, zone, others: same.filter(o => o !== pick).map(o => `${o.name} (${fpZoneName(o.zone)})`) };
+  const t1 = t.r[1] - t.r[0] + 1, b1 = 32 - Math.log2(t1);
+  const base = { v, kind: t1 === 1 ? 'host' : Number.isInteger(b1) && t.r[0] % t1 === 0 ? 'network' : 'range', auto: auto.zone, ifc: auto.ifc, override: [1, 2, 3, 5].includes(+override) ? +override : null, zone, others: same.filter(o => o !== pick).map(o => `${o.name} (${fpZoneName(o.zone)})`) };
   if (pick) return { ...base, status: 'reuse', zone: pick.zone, obj: pick.name, obj_id: pick.id, obj_type: pick.type };
   const suffix = fpAddrSuffix(azAddrTok(v)), host = s(custom).replace(new RegExp(suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'), '');
   let name_err = null, name = host ? host + suffix : null;
   if (!host) name_err = '호스트명을 입력하세요';
   else if (!fpHostOk(host)) name_err = '호스트명에 공백·따옴표는 쓸 수 없습니다';
-  else if (name.length > 63) name_err = '이름이 63자를 넘습니다';
+  else if (name.length > 48) name_err = '이름이 48자를 넘습니다 (Bluemax 제한)';
   else if (Object.values(snap.addr).some(o => o.name === name)) name_err = '장비에 같은 이름의 객체가 이미 있습니다';
   const nm = { name, suffix, host: host || null, name_custom: host || null, name_err };
   if (zone == null) return { ...base, ...nm, status: 'need' };
@@ -2200,6 +2217,13 @@ const fpJob = (() => {
     if (pl.status === 'reuse') return { addr_obj_id: pl.obj_id, addr_obj_type: pl.obj_type, excpt: 0, reused: pl.obj };
     if (pl.status === 'need') throw new Error(`${v}의 Zone을 정하지 못했습니다 — 🏷️ 객체 확인에서 지정하세요`);
     if (pl.name_err) throw new Error(`${v} 객체 이름: ${pl.name_err}`);
+    if (pl.kind === 'domain') {
+      const o = await bluemax.call(dev, 'POST', '/op/domain/4/objects', { name: pl.name, dmn_name: String(v).trim().toLowerCase(), zone: pl.zone, ipv4: [], ipv6: [], desc: '', force: 1 });
+      const id = o?.addr_obj_id; if (!id) throw new Error(`도메인 객체 생성 응답에 ID가 없습니다 (${pl.name})`);
+      snap.addr[id] = { id, name: pl.name, type: 5, zone: pl.zone, domain: String(v).trim().toLowerCase(), toks: [azAddrTok(v)], ips: [v] };
+      created.push(`${pl.name} (도메인·${fpZoneName(pl.zone)})`);
+      return { addr_obj_id: id, addr_obj_type: 5, excpt: 0 };
+    }
     const t = azAddrTok(v), zone = pl.zone, name = pl.name;
     const size = t.r[1] - t.r[0] + 1, bits = 32 - Math.log2(size), isNet = Number.isInteger(bits) && t.r[0] % size === 0;
     let o;
