@@ -2013,9 +2013,16 @@ async function fpZoneOf(dev, ip) {
 const fpNameOk = n => /^[^\s'"<>\\]{1,63}$/.test(n);
 const fpUniq = (base, used) => { let name = base; for (let i = 2; used.has(name); i++) name = `${base}_${i}`; return name; };
 // 주소 객체 이름 = 호스트명(사람이 입력) + '_' + IP 부분(고정)
-function fpAddrSuffix(t) {
-  const size = t.r[1] - t.r[0] + 1, bits = 32 - Math.log2(size), isNet = Number.isInteger(bits) && t.r[0] % size === 0;
-  return '_' + (size === 1 ? azN2ip(t.r[0]) : isNet ? `${azN2ip(t.r[0])}_${bits}` : `${azN2ip(t.r[0])}-${azN2ip(t.r[1])}`);
+// 주소 값으로 만들 수 있는 객체 종류: 단일 IP=호스트, CIDR로 딱 맞는 대역=네트워크/범위, 그 밖의 범위=범위
+function fpAddrKinds(t) {
+  const size = t.r[1] - t.r[0] + 1, bits = 32 - Math.log2(size);
+  if (size === 1) return ['host'];
+  return Number.isInteger(bits) && t.r[0] % size === 0 ? ['network', 'range'] : ['range'];
+}
+function fpAddrSuffix(t, kind) {
+  const size = t.r[1] - t.r[0] + 1, bits = 32 - Math.log2(size);
+  kind = kind || fpAddrKinds(t)[0];
+  return '_' + (kind === 'host' ? azN2ip(t.r[0]) : kind === 'network' ? `${azN2ip(t.r[0])}_${bits}` : `${azN2ip(t.r[0])}-${azN2ip(t.r[1])}`);
 }
 const fpHostOk = h => /^[^\s'"<>\\]+$/.test(h);
 // 사용자가 정한 이름 확인 (장비에 같은 이름의 객체가 있으면 안 됨)
@@ -2025,7 +2032,7 @@ function fpNameCheck(custom, used) {
   if (used.has(custom)) return '장비에 같은 이름의 객체가 이미 있습니다';
   return null;
 }
-async function fpAddrPlan(dev, snap, v, override, custom) {
+async function fpAddrPlan(dev, snap, v, override, custom, otype) {
   const t = azAddrTok(v);
   if (t.any) return { v, any: true, status: 'any' };
   if (!t.r) {   // 도메인 → 도메인 객체 (Zone은 경로로 알 수 없으니 사람이 고름)
@@ -2046,13 +2053,13 @@ async function fpAddrPlan(dev, snap, v, override, custom) {
   const zone = [1, 2, 3, 5].includes(+override) ? +override : auto.zone;
   const same = Object.values(snap.addr).filter(o => o.type !== 4 && o.type !== 5 && o.toks?.length === 1 && o.toks[0].r && o.toks[0].r[0] === t.r[0] && o.toks[0].r[1] === t.r[1]);
   const pick = zone != null ? (same.find(o => o.zone === zone) || same.find(o => o.zone === 5)) : same.find(o => o.zone === 5);
-  const t1 = t.r[1] - t.r[0] + 1, b1 = 32 - Math.log2(t1);
-  const base = { v, kind: t1 === 1 ? 'host' : Number.isInteger(b1) && t.r[0] % t1 === 0 ? 'network' : 'range', auto: auto.zone, ifc: auto.ifc, override: [1, 2, 3, 5].includes(+override) ? +override : null, zone, others: same.filter(o => o !== pick).map(o => `${o.name} (${fpZoneName(o.zone)})`) };
+  const kinds = fpAddrKinds(t), kind = kinds.includes(otype) ? otype : kinds[0];
+  const base = { v, kind, kinds, auto: auto.zone, ifc: auto.ifc, override: [1, 2, 3, 5].includes(+override) ? +override : null, zone, others: same.filter(o => o !== pick).map(o => `${o.name} (${fpZoneName(o.zone)})`) };
   if (pick) return { ...base, status: 'reuse', zone: pick.zone, obj: pick.name, obj_id: pick.id, obj_type: pick.type };
-  const suffix = fpAddrSuffix(azAddrTok(v)), host = s(custom).replace(new RegExp(suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'), '');
+  const suffix = fpAddrSuffix(t, kind), host = s(custom).replace(new RegExp(suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'), '');
   let name_err = null, name = host ? host + suffix : null;
-  if (!host) name_err = '호스트명을 입력하세요';
-  else if (!fpHostOk(host)) name_err = '호스트명에 공백·따옴표는 쓸 수 없습니다';
+  if (!host) name_err = kind === 'host' ? '호스트명을 입력하세요' : '이름(앞부분)을 입력하세요';
+  else if (!fpHostOk(host)) name_err = '이름에 공백·따옴표는 쓸 수 없습니다';
   else if (name.length > 48) name_err = '이름이 48자를 넘습니다 (Bluemax 제한)';
   else if (Object.values(snap.addr).some(o => o.name === name)) name_err = '장비에 같은 이름의 객체가 이미 있습니다';
   const nm = { name, suffix, host: host || null, name_custom: host || null, name_err };
@@ -2072,8 +2079,8 @@ function fpSrvPlan(snap, x, custom) {
 }
 async function fpRulePlan(devId, rule, snap) {
   const dev = await bluemax.loadDev(devId); snap = snap || await fpSnapshot(devId);
-  const z = rule.zones || {}, n = rule.names || {};
-  const pl = { src: await Promise.all(rule.src.map(v => fpAddrPlan(dev, snap, v, z[v], n['a:' + v]))), dst: await Promise.all(rule.dst.map(v => fpAddrPlan(dev, snap, v, z[v], n['a:' + v]))),
+  const z = rule.zones || {}, n = rule.names || {}, ot = rule.otypes || {};
+  const pl = { src: await Promise.all(rule.src.map(v => fpAddrPlan(dev, snap, v, z[v], n['a:' + v], ot[v]))), dst: await Promise.all(rule.dst.map(v => fpAddrPlan(dev, snap, v, z[v], n['a:' + v], ot[v]))),
     srv: rule.svcs.map(x => fpSrvPlan(snap, x, n['s:' + x.proto + ':' + x.port])) };
   // 이 정책 안에서 새로 만들 이름이 서로 겹치면 표시
   const seen = {};
@@ -2130,7 +2137,7 @@ app.put('/api/farm/:dev/queue/:id', authMiddleware, requireWrite, async (req, re
     const rule = fpBuildRule(req.body?.form || {});
     try {
       const old = JSON.parse(q.rule), oz = old.zones || {}, on = old.names || {}, keep = {}, keepN = {};
-      for (const v of [...rule.src, ...rule.dst]) { if (oz[v]) keep[v] = oz[v]; if (on['a:' + v]) keepN['a:' + v] = on['a:' + v]; }
+      for (const v of [...rule.src, ...rule.dst]) { if (oz[v]) keep[v] = oz[v]; if (on['a:' + v]) keepN['a:' + v] = on['a:' + v]; if (old.otypes?.[v]) (rule.otypes ||= {})[v] = old.otypes[v]; }
       for (const x of rule.svcs) { const k = `s:${x.proto}:${x.port}`; if (on[k]) keepN[k] = on[k]; }
       if (Object.keys(keep).length) rule.zones = keep; if (Object.keys(keepN).length) rule.names = keepN;
     } catch (e) {}
@@ -2147,15 +2154,16 @@ app.post('/api/farm/:dev/queue/:id/zones', authMiddleware, requireWrite, async (
     const rule = JSON.parse(q.rule), b = req.body || {};
     const zones = {}; for (const [k, v] of Object.entries(b.zones || rule.zones || {})) if ([1, 2, 3, 5].includes(+v) && [...rule.src, ...rule.dst].includes(k)) zones[k] = +v;
     const keys = new Set([...[...rule.src, ...rule.dst].map(v => 'a:' + v), ...rule.svcs.map(x => `s:${x.proto}:${x.port}`)]);
-    const names = {}; for (const [k, v] of Object.entries(b.names || rule.names || {})) if (keys.has(k) && s(v)) names[k] = s(v).slice(0, 63);
+    const names = {}; for (const [k, v] of Object.entries(b.names || rule.names || {})) if (keys.has(k) && s(v)) names[k] = s(v).slice(0, 255);
+    const otypes = {}; for (const [k, v] of Object.entries(b.otypes || rule.otypes || {})) if ([...rule.src, ...rule.dst].includes(k) && ['network', 'range'].includes(v)) otypes[k] = v;
     if (b.refresh) bluemax.forget(req.params.dev);
-    const plan = await fpRulePlan(req.params.dev, { ...rule, zones, names });
+    const plan = await fpRulePlan(req.params.dev, { ...rule, zones, names, otypes });
     if (b.save) {
       if (!['pending', 'failed', 'unknown'].includes(q.status)) return res.status(400).json({ error: '대기·실패 상태 항목만 바꿀 수 있습니다' });
       const ne = fpPlanNameErr(plan); if (ne.length) return res.status(400).json({ error: '이름을 확인하세요 — ' + ne.join(' / '), plan });
-      rule.zones = zones; rule.names = names; await dbRun('UPDATE farm_fw_queue SET rule=? WHERE id=?', [JSON.stringify(rule), q.id]);
+      rule.zones = zones; rule.names = names; rule.otypes = otypes; await dbRun('UPDATE farm_fw_queue SET rule=? WHERE id=?', [JSON.stringify(rule), q.id]);
     }
-    res.json({ plan, zones, names });
+    res.json({ plan, zones, names, otypes });
   } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 // 이름만 바꾸기 (통합 화면에서)
@@ -2211,8 +2219,8 @@ const fpJob = (() => {
   const jobs = new Map();   // devId → job
   const pub = dev => { const j = jobs.get(String(dev)); return j && { by: j.by, started: j.started, step: j.step, total: j.total, message: j.message, finished: j.finished }; };
   // 주소 값 → 객체 (fpAddrPlan 결과: 재사용 / 지정·판단된 Zone으로 생성 / Zone 미정이면 실패)
-  async function ensureAddr(dev, snap, v, created, zones, names) {
-    const pl = await fpAddrPlan(dev, snap, v, (zones || {})[v], (names || {})['a:' + v]);
+  async function ensureAddr(dev, snap, v, created, zones, names, otypes) {
+    const pl = await fpAddrPlan(dev, snap, v, (zones || {})[v], (names || {})['a:' + v], (otypes || {})[v]);
     if (pl.any) return null;   // ANY는 빈 목록
     if (pl.status === 'reuse') return { addr_obj_id: pl.obj_id, addr_obj_type: pl.obj_type, excpt: 0, reused: pl.obj };
     if (pl.status === 'need') throw new Error(`${v}의 Zone을 정하지 못했습니다 — 🏷️ 객체 확인에서 지정하세요`);
@@ -2225,13 +2233,13 @@ const fpJob = (() => {
       return { addr_obj_id: id, addr_obj_type: 5, excpt: 0 };
     }
     const t = azAddrTok(v), zone = pl.zone, name = pl.name;
-    const size = t.r[1] - t.r[0] + 1, bits = 32 - Math.log2(size), isNet = Number.isInteger(bits) && t.r[0] % size === 0;
+    const size = t.r[1] - t.r[0] + 1, bits = 32 - Math.log2(size), isNet = pl.kind === 'network';
     let o;
-    if (size === 1) o = await bluemax.call(dev, 'POST', '/op/host/4/objects', { name, zone, desc: '', addr_obj_type: 1, ip_list: [azN2ip(t.r[0])], force: 1 });
+    if (pl.kind === 'host') o = await bluemax.call(dev, 'POST', '/op/host/4/objects', { name, zone, desc: '', addr_obj_type: 1, ip_list: [azN2ip(t.r[0])], force: 1 });
     else o = await bluemax.call(dev, 'POST', '/op/network/4/objects', { name, zone, desc: '', addr_obj_type: isNet ? 2 : 3, ip_list: isNet ? { ip_info1: azN2ip(t.r[0]), ip_info2: String(bits) } : { ip_info1: azN2ip(t.r[0]), ip_info2: azN2ip(t.r[1]) }, force: 1 });
     const id = o?.addr_obj_id; if (!id) throw new Error(`주소 객체 생성 응답에 ID가 없습니다 (${name})`);
-    snap.addr[id] = { id, name, type: size === 1 ? 1 : isNet ? 2 : 3, zone, toks: [t], ips: [t.t] };
-    created.push(`${name} (${fpZoneName(zone)})`);
+    snap.addr[id] = { id, name, type: pl.kind === 'host' ? 1 : isNet ? 2 : 3, zone, toks: [t], ips: [t.t] };
+    created.push(`${name} (${({ host: '호스트', network: '네트워크', range: '범위' })[pl.kind]}·${fpZoneName(zone)})`);
     return { addr_obj_id: id, addr_obj_type: snap.addr[id].type, excpt: 0 };
   }
   async function ensureSrv(dev, snap, x, created, names) {
@@ -2286,8 +2294,8 @@ const fpJob = (() => {
             plan.push({ q, rule, kind: 'merge', raw, srvs });
           } else {
             const src = [], dst = [], srv = [];
-            for (const v of rule.src) { const o = await ensureAddr(dev, snap, v, created, rule.zones, rule.names); if (o) src.push(o); }
-            for (const v of rule.dst) { const o = await ensureAddr(dev, snap, v, created, rule.zones, rule.names); if (o) dst.push(o); }
+            for (const v of rule.src) { const o = await ensureAddr(dev, snap, v, created, rule.zones, rule.names, rule.otypes); if (o) src.push(o); }
+            for (const v of rule.dst) { const o = await ensureAddr(dev, snap, v, created, rule.zones, rule.names, rule.otypes); if (o) dst.push(o); }
             for (const x of rule.svcs) { const o = await ensureSrv(dev, snap, x, created, rule.names); if (o) srv.push(o); }
             plan.push({ q, rule, kind: 'add', src, dst, srv });
           }
