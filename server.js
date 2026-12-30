@@ -291,6 +291,14 @@ async function initDB() {
     state VARCHAR(20) DEFAULT 'requested', result MEDIUMTEXT, message TEXT,
     created_at DATETIME DEFAULT NOW(), finished_at DATETIME
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  // 서버팜(Bluemax) 정책 대기열
+  await run(`CREATE TABLE IF NOT EXISTS farm_fw_queue (
+    id INT AUTO_INCREMENT PRIMARY KEY, device_id INT NOT NULL, op VARCHAR(20) DEFAULT 'add',
+    rule_name VARCHAR(200), rule MEDIUMTEXT NOT NULL, position TEXT, fw_grp_id INT,
+    status VARCHAR(20) DEFAULT 'pending', error TEXT, overlap MEDIUMTEXT,
+    created_by VARCHAR(100), created_at DATETIME DEFAULT NOW(), applied_by VARCHAR(100), applied_at DATETIME
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await pool.query("UPDATE farm_fw_queue SET status='unknown', error='적용 중 서버가 재시작됨 — 장비 GUI에서 확인하세요' WHERE status='applying'").catch(()=>{});
   // Azure 방화벽 정책 대기열: 입력해 둔 규칙을 서버가 순서대로 Azure에 반영
   await run(`CREATE TABLE IF NOT EXISTS azure_fw_queue (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -1262,7 +1270,7 @@ const GW_BOT_USER = process.env.GW_BOT_USER || 'gw-bot';
 
 // ── BLUEMAX NGF REST API (읽기 전용) ─────────────────────────────
 // 인증: 관리자 계정의 '외부 클라이언트 연동' Client ID/Secret → API 토큰(24시간)
-// 이 앱은 조회만 한다. (정책/객체 추가·적용 API는 호출하지 않음)
+// 조회 외에 '서버팜 정책' 탭에서 적용할 때만 객체·정책 추가/수정·적용 API를 호출한다 (쓰기 권한 계정 필요)
 const BM_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) KSM-construction-app';
 const bluemax = (() => {
   const sessions = new Map();   // deviceId → { token, refresh, at }
@@ -1758,6 +1766,508 @@ app.post('/api/gw-run/:runId/status', authMiddleware, async (req, res) => {
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
+
+
+// ══ 🏢 서버팜(Bluemax) 방화벽 정책: 대기열 → 겹침 확인 → 객체 재사용/생성 → 정책 추가 → 적용 ══
+// 위치: Source가 같은 정책 중 가장 위(순번이 가장 앞선) 정책의 바로 위. 없으면 선택한 그룹의 맨 위.
+const fpZoneName = z => BM_ZONE[z] || '';
+// 장비의 객체·정책을 읽어 IP/포트로 펼친 스냅샷 (2분 캐시)
+async function fpSnapshot(devId, refresh) {
+  if (refresh) bluemax.forget(devId);
+  return bluemax.cached(devId, 'farmsnap', 120e3, async () => {
+    const dev = await bluemax.loadDev(devId);
+    const get = p => bluemax.call(dev, 'GET', p).catch(e => { e.path = p; throw e; });
+    const [hosts, nets, groups, srvs, srvGroups, fwGroups, rules, protos] = await Promise.all([
+      get('/op/host/4/objects'), get('/op/network/4/objects'), get('/op/group/4/objects?q=' + encodeURIComponent('detail=1')).catch(() => []),
+      get('/op/service/objects'), get('/op/service-group/objects?q=' + encodeURIComponent('detail=1')).catch(() => []),
+      get('/po/fw/4/groups'), get('/po/fw/4/rules'), get('/op/service/protocols')]);
+    const addr = {};   // id → { id, name, type, zone, toks:[{r}|{any}|{s}], ips:[표시] }
+    const tokOf = (type, ipl) => {
+      if (type === 1) { const ip = Array.isArray(ipl) ? ipl[0] : ipl?.ip_info1 || ipl; return ip ? [azAddrTok(String(ip))] : []; }
+      if (type === 2) return ipl?.ip_info1 ? [azAddrTok(`${ipl.ip_info1}/${maskBits(ipl.ip_info2)}`)] : [];
+      if (type === 3) return ipl?.ip_info1 ? [azAddrTok(`${ipl.ip_info1}-${ipl.ip_info2}`)] : [];
+      return [];
+    };
+    for (const o of [...(hosts || []), ...(nets || [])]) addr[o.addr_obj_id] = { id: o.addr_obj_id, name: o.name, type: o.addr_obj_type, zone: o.zone, toks: tokOf(o.addr_obj_type, o.ip_list), ips: tokOf(o.addr_obj_type, o.ip_list).map(t => t.t) };
+    for (const g of groups || []) addr[g.addr_obj_id] = { id: g.addr_obj_id, name: g.name, type: 4, zone: g.zone, members: (g.mmbr_obj || []).map(m => m.addr_obj_id), memberObjs: g.mmbr_obj || [] };
+    const expandAddr = (id, seen = new Set()) => {
+      const o = addr[id]; if (!o || seen.has(id)) return []; seen.add(id);
+      if (o.type !== 4) return o.toks;
+      return (o.members || []).flatMap(mid => addr[mid] ? expandAddr(mid, seen) : tokOf((o.memberObjs.find(m => m.addr_obj_id === mid) || {}).addr_obj_type, (o.memberObjs.find(m => m.addr_obj_id === mid) || {}).ip_list));
+    };
+    const protoName = p => { const n = String(p?.name || '').toUpperCase(); return /^(TCP|UDP|ICMP)$/.test(n) ? n : p?.prtc === 6 ? 'TCP' : p?.prtc === 17 ? 'UDP' : p?.prtc === 1 ? 'ICMP' : /ANY|ALL/.test(n) || p?.prtc === 0 ? '*' : n || '?'; };
+    const srv = {};    // id → { id, name, tuples:[{p, r}], port, proto }
+    const tuplesOf = s => {
+      const p = protoName(s.prtc), ports = String(s.srv_port ?? '*').split(',').map(x => x.trim()).filter(Boolean);
+      if (p === '*' || p === 'ICMP') return [{ p, r: [0, 65535] }];
+      return ports.map(x => x === '*' ? { p, r: [0, 65535] } : (m => m ? { p, r: [+m[1], +(m[2] || m[1])] } : null)(x.match(/^(\d+)(?:\s*-\s*(\d+))?$/))).filter(Boolean);
+    };
+    for (const s of srvs || []) srv[s.srv_obj_id] = { id: s.srv_obj_id, name: s.name, proto: protoName(s.prtc), port: String(s.srv_port ?? ''), start: String(s.start_port ?? '*'), tuples: tuplesOf(s) };
+    for (const g of srvGroups || []) srv[g.srv_obj_id] = { id: g.srv_obj_id, name: g.name, group: true, tuples: (g.mmbr_obj || []).flatMap(m => srv[m.srv_obj_id]?.tuples || tuplesOf(m)) };
+    const grpName = Object.fromEntries((fwGroups || []).map(g => [g.fw_grp_id, g.name]));
+    const list = (rules || []).filter(r => r.fw_rule_id != null && !r.is_group).map(r => {
+      const src = (r.src || []).filter(x => !x.excpt), dst = (r.dst || []).filter(x => !x.excpt);
+      return { id: r.fw_rule_id, seq: +r.seq, grp: r.fw_grp_id, grp_name: grpName[r.fw_grp_id] || '', name: r.name, desc: r.desc || '', action: r.action, use: r.use,
+        src: src.map(x => ({ id: x.addr_obj_id, name: x.name, type: x.addr_obj_type })), dst: dst.map(x => ({ id: x.addr_obj_id, name: x.name, type: x.addr_obj_type })), srv: (r.srv || []).map(x => ({ id: x.srv_obj_id, name: x.name })),
+        excpt: (r.src || []).some(x => x.excpt) || (r.dst || []).some(x => x.excpt),
+        dims: { src: src.length ? src.flatMap(x => expandAddr(x.addr_obj_id)) : [{ any: true, t: '*' }], dst: dst.length ? dst.flatMap(x => expandAddr(x.addr_obj_id)) : [{ any: true, t: '*' }],
+          svc: (r.srv || []).length ? (r.srv || []).flatMap(x => srv[x.srv_obj_id]?.tuples || []) : [{ p: '*', r: [0, 65535] }] } };
+    }).sort((a, b) => a.seq - b.seq);
+    return { at: Date.now(), addr, srv, groups: (fwGroups || []).sort((a, b) => a.seq - b.seq), rules: list, protos: protos || [], expandAddr };
+  });
+}
+// 새 규칙(화면 입력) → 정규화
+function fpBuildRule(f) {
+  const err = m => { const e = new Error(m); e.status = 400; throw e; };
+  const name = s(f.name); if (!name) err('이름을 입력하세요'); if (name.length > 31) err('Bluemax 정책 이름은 31자 이하여야 합니다');
+  const src = azSplit(f.source), dst = azSplit(f.dest);
+  if (!src.length) err('Source를 입력하세요'); if (!dst.length) err('Destination을 입력하세요');
+  for (const v of [...src, ...dst]) { const t = azAddrTok(v); if (!t.any && !t.r) err(`IP/대역으로 읽을 수 없습니다: ${v}`); }
+  const protocols = azSplit(f.protocols).map(p => ({ tcp: 'TCP', udp: 'UDP', icmp: 'ICMP', any: 'Any' })[p.toLowerCase()]).filter(Boolean);
+  if (!protocols.length) err('프로토콜을 선택하세요');
+  let ports = azSplit(f.ports);
+  if (protocols.includes('Any') || protocols.every(p => p === 'ICMP')) ports = ['*'];
+  if (!ports.length) err('포트를 입력하세요 (전체는 *)');
+  const bad = ports.find(p => !AZ_PORT_RE.test(p)); if (bad) err(`포트 형식 오류: ${bad}`);
+  const svcs = protocols.includes('Any') ? [{ proto: 'Any', port: '*' }] : protocols.flatMap(p => p === 'ICMP' ? [{ proto: 'ICMP', port: '*' }] : ports.map(port => ({ proto: p, port })));
+  return { name, desc: s(f.description).slice(0, 256), src, dst, svcs, action: 1 };
+}
+const fpTuples = svcs => svcs.map(x => x.proto === 'Any' || x.proto === 'ICMP' ? { p: x.proto === 'Any' ? '*' : 'ICMP', r: [0, 65535] } : (m => ({ p: x.proto, r: [+m[1], +(m[2] || m[1])] }))(String(x.port === '*' ? '0-65535' : x.port).match(/^(\d+)(?:-(\d+))?$/)));
+const fpDims = rule => ({ src: rule.src.map(v => azAddrTok(v)), dst: rule.dst.map(v => azAddrTok(v)), svc: fpTuples(rule.svcs) });
+const fpTupStr = t => (t.p === '*' ? 'ANY' : t.p) + (t.p === '*' || t.p === 'ICMP' ? '' : ' ' + (t.r[0] === 0 && t.r[1] === 65535 ? '*' : t.r[0] === t.r[1] ? t.r[0] : `${t.r[0]}-${t.r[1]}`));
+// 서비스(프로토콜+포트) 비교
+function fpSvcCmp(A, B) {
+  const hits = [];
+  for (const a of A) for (const b of B) {
+    if (!(a.p === b.p || a.p === '*' || b.p === '*')) continue;
+    const f = Math.max(a.r[0], b.r[0]), to = Math.min(a.r[1], b.r[1]);
+    if (f <= to) hits.push(fpTupStr({ p: a.p === '*' ? b.p : a.p, r: [f, to] }));
+  }
+  const subset = A.every(a => B.some(b => (b.p === '*' || b.p === a.p) && b.r[0] <= a.r[0] && a.r[1] <= b.r[1]));
+  return { inter: hits.length > 0, subset, hits: [...new Set(hits)] };
+}
+function fpCompare(nd, od) {
+  const s = azSetCmp(nd.src, od.src, 'ip'); if (!s.inter) return null;
+  const d = azSetCmp(nd.dst, od.dst, 'ip'); if (!d.inter) return null;
+  const v = fpSvcCmp(nd.svc, od.svc); if (!v.inter) return null;
+  const newIn = s.subset && d.subset && v.subset, oldIn = azSetCmp(od.src, nd.src, 'ip').subset && azSetCmp(od.dst, nd.dst, 'ip').subset && fpSvcCmp(od.svc, nd.svc).subset;
+  return { relation: newIn && oldIn ? 'same' : newIn ? 'covered' : oldIn ? 'covers' : 'partial', detail: { src: s.hits.slice(0, 20), dst: d.hits.slice(0, 20), svc: v.hits.slice(0, 20) } };
+}
+// 화면 표시용: 값마다 상대 규칙과 겹치는지
+function fpMarkExisting(r, snap, nd) {
+  const mk = (objs, dim) => objs.length ? objs.map(o => { const toks = snap.expandAddr(o.id); return { v: o.name, hit: azSetCmp(toks.length ? toks : [{ s: 'x' }], nd[dim], 'ip').inter, ips: toks.map(t => t.t).slice(0, 10) }; }) : [{ v: 'ANY', hit: true }];
+  return { src: mk(r.src, 'src'), dst: mk(r.dst, 'dst'),
+    svc: r.srv.length ? r.srv.map(x => ({ v: x.name, hit: fpSvcCmp(snap.srv[x.id]?.tuples || [], nd.svc).inter, ips: (snap.srv[x.id]?.tuples || []).map(fpTupStr).slice(0, 10) })) : [{ v: 'ANY', hit: true }], desc: r.desc };
+}
+function fpMarkMine(rule, od) {
+  return { src: rule.src.map(v => ({ v, hit: azSetCmp([azAddrTok(v)], od.src, 'ip').inter })), dst: rule.dst.map(v => ({ v, hit: azSetCmp([azAddrTok(v)], od.dst, 'ip').inter })),
+    svc: rule.svcs.map(x => ({ v: x.proto === 'Any' ? 'ANY' : x.proto === 'ICMP' ? 'ICMP' : `${x.proto} ${x.port}`, hit: fpSvcCmp(fpTuples([x]), od.svc).inter })), desc: rule.desc };
+}
+const fpKey = toks => toks.map(t => t.any ? '*' : t.r ? `${t.r[0]}-${t.r[1]}` : t.s).sort().join('|');
+async function fpAnalyze(devId, rule, excludeId, pos) {
+  const snap = await fpSnapshot(devId), nd = fpDims(rule), overlaps = [], same = [];
+  const sk = fpKey(nd.src), dk = fpKey(nd.dst);
+  // 새 정책보다 아래에 있을 거부 정책(예: 맨 아래 전체 차단)은 영향이 없으므로 겹침에서 뺌
+  const ref = pos?.pre_rule_id ? snap.rules.find(x => x.id === pos.pre_rule_id) : null;
+  const posSeq = ref ? (pos.up_down === 1 ? ref.seq : ref.seq + 1) : null;
+  const isCatchAll = r => r.dims.src.some(x => x.any) && r.dims.dst.some(x => x.any) && r.dims.svc.some(x => x.p === '*');
+  for (const r of snap.rules) {
+    if (r.excpt) continue;
+    if (r.action !== 1 && (posSeq != null ? r.seq >= posSeq : isCatchAll(r))) continue;
+    const cmp = fpCompare(nd, r.dims);
+    if (cmp) overlaps.push({ where: 'device', rule_id: r.id, seq: r.seq, group: r.grp_name, rule: r.name, action: r.action === 1 ? 'Allow' : 'Deny', use: r.use, ...cmp, existing: fpMarkExisting(r, snap, nd), mine: fpMarkMine(rule, r.dims) });
+    if (fpKey(r.dims.src) === sk && fpKey(r.dims.dst) === dk && r.action === 1) {
+      const add = rule.svcs.filter(x => !fpSvcCmp(fpTuples([x]), r.dims.svc).subset);
+      same.push({ where: 'device', rule_id: r.id, seq: r.seq, group: r.grp_name, rule: r.name, services: r.srv.map(x => x.name), add_svcs: add });
+    }
+  }
+  const qs = await queryAll("SELECT * FROM farm_fw_queue WHERE device_id=? AND status IN ('pending','failed','unknown')", [devId]);
+  for (const q of qs) {
+    if (excludeId && q.id == excludeId) continue;
+    let r; try { r = JSON.parse(q.rule); } catch (e) { continue; }
+    if (q.op === 'merge') continue;
+    const od = fpDims(r), cmp = fpCompare(nd, od);
+    if (cmp) overlaps.push({ where: 'queue', queue_id: q.id, rule: r.name, ...cmp, existing: fpMarkMine(r, nd), mine: fpMarkMine(rule, od) });
+    if (fpKey(od.src) === sk && fpKey(od.dst) === dk) same.push({ where: 'queue', queue_id: q.id, rule: r.name, services: r.svcs.map(x => `${x.proto} ${x.port}`), add_svcs: rule.svcs.filter(x => !fpSvcCmp(fpTuples([x]), od.svc).subset) });
+  }
+  const order = { same: 0, covered: 1, covers: 2, partial: 3 };
+  overlaps.sort((a, b) => order[a.relation] - order[b.relation] || (a.seq ?? 1e9) - (b.seq ?? 1e9));
+  return { overlaps, same };
+}
+// 사용자가 고른 위치 (기준 정책의 위/아래)
+function fpPosLabel(ref, upDown) { return `#${ref.seq} '${ref.name}' 바로 ${upDown === 1 ? '위' : '아래'} (그룹 ${ref.grp_name})`; }
+const fpParsePos = q => { try { const p = JSON.parse(q.position || 'null'); return p && p.pre_rule_id ? p : null; } catch (e) { return null; } };
+// 위치 지정 후보: 고른 Source/Destination 값과 같은 IP의 객체가 들어 있는 정책
+function fpCandidates(snap, rule, basis, value) {
+  const vals = value ? [value] : rule[basis];
+  const keys = new Set(vals.map(v => fpKey([azAddrTok(v)])));
+  return snap.rules.filter(r => r[basis].some(o => {
+    const a = snap.addr[o.id]; if (!a) return false;
+    if (keys.has(fpKey(snap.expandAddr(o.id)))) return true;
+    return a.type === 4 && (a.members || []).some(mid => keys.has(fpKey(snap.expandAddr(mid))));
+  }));
+}
+const fpRuleView = (r, snap) => ({ id: r.id, seq: r.seq, group: r.grp_name, name: r.name, desc: r.desc, action: r.action === 1 ? 'Allow' : 'Deny', use: r.use,
+  src: r.src.length ? r.src.map(o => ({ v: o.name, ips: (snap.expandAddr(o.id) || []).map(x => x.t).slice(0, 10) })) : [{ v: 'ANY' }],
+  dst: r.dst.length ? r.dst.map(o => ({ v: o.name, ips: (snap.expandAddr(o.id) || []).map(x => x.t).slice(0, 10) })) : [{ v: 'ANY' }],
+  svc: r.srv.length ? r.srv.map(x => ({ v: x.name, ips: (snap.srv[x.id]?.tuples || []).map(fpTupStr).slice(0, 10) })) : [{ v: 'ANY' }] });
+const fpDevOk = async id => { const d = await bluemax.loadDev(id); if (d.api_type !== 'Bluemax OpenAPI') throw Object.assign(new Error('Bluemax 장비가 아닙니다'), { status: 400 }); return d; };
+app.get('/api/farm/devices', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const rows = await queryAll("SELECT id, name, kind, mgmt_ip, api_client_id, api_secret FROM fw_devices WHERE api_type='Bluemax OpenAPI' ORDER BY sort, id");
+    res.json(rows.filter(r => r.api_client_id && r.api_secret).map(({ api_secret, api_client_id, ...r }) => r));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/api/farm/:dev/meta', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    await fpDevOk(req.params.dev);
+    const snap = await fpSnapshot(req.params.dev, !!req.query.refresh);
+    res.json({ groups: snap.groups.map(g => ({ id: g.fw_grp_id, name: g.name, seq: g.seq, rule_cnt: g.rule_cnt })), rules: snap.rules.length, objects: Object.keys(snap.addr).length, services: Object.keys(snap.srv).length, at: snap.at });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+app.post('/api/farm/:dev/analyze', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    await fpDevOk(req.params.dev);
+    const b = req.body || {};
+    let rule;
+    if (b.queue_id) {
+      const q = await queryOne('SELECT * FROM farm_fw_queue WHERE id=?', [b.queue_id]); if (!q) return res.status(404).json({ error: '없음' });
+      rule = JSON.parse(q.rule);
+      const out = await fpAnalyze(req.params.dev, rule, q.id, fpParsePos(q));
+      await dbRun('UPDATE farm_fw_queue SET overlap=? WHERE id=?', [fpOverlapSummary(out.overlaps), q.id]);
+      return res.json(out);
+    }
+    rule = fpBuildRule(b.form || {});
+    const out = await fpAnalyze(req.params.dev, rule, b.exclude_id, null);
+    res.json(out);
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+const fpOverlapSummary = list => list.length ? JSON.stringify({ count: list.length, worst: list[0].relation, top: list.slice(0, 10) }) : null;
+// 주소 객체 Zone: 장비 라우팅(경로 조회 → 나가는 인터페이스의 Zone)으로 판단. 판단 못 하면 null
+async function fpZoneOf(dev, ip) {
+  return bluemax.cached(dev.id, 'zone:' + ip, 600e3, async () => {
+    try {
+      const ifcs = await bluemax.cached(dev.id, 'interfaces', 600e3, () => bluemax.call(dev, 'GET', '/sm/interfaces'));
+      const zmap = {}; const walk = a => (a || []).forEach(f => { if (f.name) zmap[f.name] = f.zone; walk(f.children); }); walk(Array.isArray(ifcs) ? ifcs : []);
+      const lk = await bluemax.call(dev, 'GET', '/sm/routing-status/lookup-route?q=' + encodeURIComponent(`dest_addr=${ip}`));
+      const z = zmap[lk?.gw_ifc_name];
+      return { zone: [1, 2, 3].includes(z) ? z : null, ifc: lk?.gw_ifc_name || '' };
+    } catch (e) { return { zone: null, ifc: '', err: e.message }; }
+  });
+}
+// 주소 값 하나의 처리 계획: 재사용할 객체 / 새로 만들 Zone / Zone 확인 필요
+const fpNameOk = n => /^[^\s'"<>\\]{1,63}$/.test(n);
+const fpUniq = (base, used) => { let name = base; for (let i = 2; used.has(name); i++) name = `${base}_${i}`; return name; };
+function fpAddrDefaultName(t, snap) {
+  const size = t.r[1] - t.r[0] + 1, bits = 32 - Math.log2(size), isNet = Number.isInteger(bits) && t.r[0] % size === 0;
+  const base = size === 1 ? `H_${azN2ip(t.r[0])}` : isNet ? `N_${azN2ip(t.r[0])}_${bits}` : `R_${azN2ip(t.r[0])}-${azN2ip(t.r[1])}`;
+  return fpUniq(base, new Set(Object.values(snap.addr).map(o => o.name)));
+}
+// 사용자가 정한 이름 확인 (장비에 같은 이름의 객체가 있으면 안 됨)
+function fpNameCheck(custom, used) {
+  if (!custom) return null;
+  if (!fpNameOk(custom)) return '이름은 공백·따옴표 없이 63자 이하';
+  if (used.has(custom)) return '장비에 같은 이름의 객체가 이미 있습니다';
+  return null;
+}
+async function fpAddrPlan(dev, snap, v, override, custom) {
+  const t = azAddrTok(v);
+  if (t.any) return { v, any: true, status: 'any' };
+  const repIp = azN2ip(t.r[0] === t.r[1] ? t.r[0] : t.r[0] + 1);
+  const auto = await fpZoneOf(dev, repIp);
+  const zone = [1, 2, 3, 5].includes(+override) ? +override : auto.zone;
+  const same = Object.values(snap.addr).filter(o => o.type !== 4 && o.toks?.length === 1 && o.toks[0].r && o.toks[0].r[0] === t.r[0] && o.toks[0].r[1] === t.r[1]);
+  const pick = zone != null ? (same.find(o => o.zone === zone) || same.find(o => o.zone === 5)) : same.find(o => o.zone === 5);
+  const base = { v, auto: auto.zone, ifc: auto.ifc, override: [1, 2, 3, 5].includes(+override) ? +override : null, zone, others: same.filter(o => o !== pick).map(o => `${o.name} (${fpZoneName(o.zone)})`) };
+  if (pick) return { ...base, status: 'reuse', zone: pick.zone, obj: pick.name, obj_id: pick.id, obj_type: pick.type };
+  const t2 = azAddrTok(v), name_default = fpAddrDefaultName(t2, snap), cn = s(custom);
+  const name_err = fpNameCheck(cn, new Set(Object.values(snap.addr).map(o => o.name)));
+  const nm = { name: cn && !name_err ? cn : name_default, name_default, name_custom: cn || null, name_err };
+  if (zone == null) return { ...base, ...nm, status: 'need' };
+  return { ...base, ...nm, status: 'create' };
+}
+// 서비스 하나의 처리 계획: 재사용 / 생성(이름)
+function fpSrvPlan(snap, x, custom) {
+  const key = `${x.proto}:${x.port}`;
+  if (x.proto === 'Any') return { key, label: 'ANY', status: 'any' };
+  const want = fpTuples([x])[0], label = x.proto === 'ICMP' ? 'ICMP' : `${x.proto} ${x.port}`;
+  const same = Object.values(snap.srv).find(o => !o.group && o.proto === want.p && (o.start === '*' || o.start === '' || o.start === '0-65535') && o.tuples.length === 1 && o.tuples[0].r[0] === want.r[0] && o.tuples[0].r[1] === want.r[1]);
+  if (same) return { key, label, status: 'reuse', obj: same.name, obj_id: same.id };
+  const used = new Set(Object.values(snap.srv).map(o => o.name)), cn = s(custom);
+  const name_default = fpUniq(x.proto === 'ICMP' ? 'ICMP_ANY' : `${x.proto}_${x.port}`, used), name_err = fpNameCheck(cn, used);
+  return { key, label, status: 'create', name: cn && !name_err ? cn : name_default, name_default, name_custom: cn || null, name_err };
+}
+async function fpRulePlan(devId, rule, snap) {
+  const dev = await bluemax.loadDev(devId); snap = snap || await fpSnapshot(devId);
+  const z = rule.zones || {}, n = rule.names || {};
+  const pl = { src: await Promise.all(rule.src.map(v => fpAddrPlan(dev, snap, v, z[v], n['a:' + v]))), dst: await Promise.all(rule.dst.map(v => fpAddrPlan(dev, snap, v, z[v], n['a:' + v]))),
+    srv: rule.svcs.map(x => fpSrvPlan(snap, x, n['s:' + x.proto + ':' + x.port])) };
+  // 이 정책 안에서 새로 만들 이름이 서로 겹치면 표시
+  const seen = {};
+  for (const x of [...pl.src, ...pl.dst, ...pl.srv]) if (x.status === 'create' || x.status === 'need') { if (seen[x.name] && seen[x.name] !== (x.v || x.key)) x.name_err = x.name_err || '같은 정책 안에서 이름이 겹칩니다'; seen[x.name] = x.v || x.key; }
+  return pl;
+}
+const fpPlanNeed = pl => [...pl.src, ...pl.dst].filter(x => x.status === 'need').map(x => x.v);
+const fpPlanNameErr = pl => [...pl.src, ...pl.dst, ...(pl.srv || [])].filter(x => x.name_err).map(x => `${x.v || x.label}: ${x.name_err}`);
+const fpRow = r => ({ ...r, rule: (() => { try { return JSON.parse(r.rule); } catch (e) { return null; } })(), overlap: (() => { try { return r.overlap ? JSON.parse(r.overlap) : null; } catch (e) { return null; } })() });
+app.get('/api/farm/:dev/queue', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const st = s(req.query.status);
+    const where = st === 'done' ? "AND status IN ('done','canceled')" : "AND status IN ('pending','applying','failed','unknown')";
+    const rows = (await queryAll(`SELECT * FROM farm_fw_queue WHERE device_id=? ${where} ORDER BY id DESC LIMIT 500`, [req.params.dev])).map(fpRow);
+    if (st !== 'done') {
+      const snap = await fpSnapshot(req.params.dev).catch(() => null);
+      if (snap) for (const r of rows) if (r.op === 'add' && r.rule && ['pending', 'failed', 'unknown'].includes(r.status)) r.plan = await fpRulePlan(req.params.dev, r.rule, snap).catch(() => null);
+    }
+    res.json({ rows, job: fpJob.public(req.params.dev) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/farm/:dev/queue', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    await fpDevOk(req.params.dev);
+    const b = req.body || {}, by = req.user?.name || req.user?.username;
+    const rule = fpBuildRule(b.form || {});
+    if (b.op === 'merge') {
+      if (b.target_queue_id) {   // 대기열 항목에 서비스 추가
+        const q = await queryOne('SELECT * FROM farm_fw_queue WHERE id=? AND device_id=?', [b.target_queue_id, req.params.dev]);
+        if (!q || !['pending', 'failed', 'unknown'].includes(q.status)) return res.status(400).json({ error: '대기·실패 상태 항목에만 추가할 수 있습니다' });
+        const r = JSON.parse(q.rule), add = rule.svcs.filter(x => !fpSvcCmp(fpTuples([x]), fpTuples(r.svcs)).subset);
+        r.svcs.push(...add);
+        await dbRun("UPDATE farm_fw_queue SET rule=?, status='pending', error=NULL WHERE id=?", [JSON.stringify(r), q.id]);
+        return res.json({ id: q.id, added: add });
+      }
+      const snap = await fpSnapshot(req.params.dev), tr = snap.rules.find(x => x.id == b.target_rule_id);
+      if (!tr) return res.status(400).json({ error: '서비스를 추가할 기존 정책을 찾지 못했습니다' });
+      const m = { ...rule, name: tr.name, mergeInto: tr.id, mergeName: tr.name, addSvcs: rule.svcs };
+      const r = await dbRun("INSERT INTO farm_fw_queue (device_id, op, rule_name, rule, position, created_by) VALUES (?,?,?,?,?,?)", [req.params.dev, 'merge', tr.name, JSON.stringify(m), JSON.stringify({ label: `기존 정책 #${tr.seq} '${tr.name}'에 서비스 추가` }), by]);
+      return res.json({ id: r.insertId });
+    }
+    const dup = await queryOne("SELECT id FROM farm_fw_queue WHERE device_id=? AND rule_name=? AND op='add' AND status IN ('pending','applying','failed','unknown')", [req.params.dev, rule.name]);
+    if (dup) return res.status(400).json({ error: `대기열에 같은 이름(${rule.name})의 정책이 이미 있습니다` });
+    const out = await fpAnalyze(req.params.dev, rule, null, null).catch(() => ({ overlaps: [] }));
+    const r = await dbRun("INSERT INTO farm_fw_queue (device_id, op, rule_name, rule, position, fw_grp_id, overlap, created_by) VALUES (?,?,?,?,NULL,NULL,?,?)",
+      [req.params.dev, 'add', rule.name, JSON.stringify(rule), fpOverlapSummary(out.overlaps), by]);
+    res.json({ id: r.insertId, overlaps: out.overlaps.length });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+app.put('/api/farm/:dev/queue/:id', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const q = await queryOne('SELECT * FROM farm_fw_queue WHERE id=? AND device_id=?', [req.params.id, req.params.dev]);
+    if (!q || q.op !== 'add' || !['pending', 'failed', 'unknown'].includes(q.status)) return res.status(400).json({ error: '대기·실패 상태의 새 정책만 수정할 수 있습니다' });
+    const rule = fpBuildRule(req.body?.form || {});
+    try {
+      const old = JSON.parse(q.rule), oz = old.zones || {}, on = old.names || {}, keep = {}, keepN = {};
+      for (const v of [...rule.src, ...rule.dst]) { if (oz[v]) keep[v] = oz[v]; if (on['a:' + v]) keepN['a:' + v] = on['a:' + v]; }
+      for (const x of rule.svcs) { const k = `s:${x.proto}:${x.port}`; if (on[k]) keepN[k] = on[k]; }
+      if (Object.keys(keep).length) rule.zones = keep; if (Object.keys(keepN).length) rule.names = keepN;
+    } catch (e) {}
+    const out = await fpAnalyze(req.params.dev, rule, q.id, fpParsePos(q));
+    await dbRun("UPDATE farm_fw_queue SET rule_name=?, rule=?, overlap=?, status='pending', error=NULL WHERE id=?", [rule.name, JSON.stringify(rule), fpOverlapSummary(out.overlaps), q.id]);
+    res.json({ success: true });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+// Zone 확인: 미리보기(zones를 바꿔 보며) / 저장
+app.post('/api/farm/:dev/queue/:id/zones', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const q = await queryOne('SELECT * FROM farm_fw_queue WHERE id=? AND device_id=?', [req.params.id, req.params.dev]);
+    if (!q || q.op !== 'add') return res.status(400).json({ error: '새 정책 항목만 Zone을 지정합니다' });
+    const rule = JSON.parse(q.rule), b = req.body || {};
+    const zones = {}; for (const [k, v] of Object.entries(b.zones || rule.zones || {})) if ([1, 2, 3, 5].includes(+v) && [...rule.src, ...rule.dst].includes(k)) zones[k] = +v;
+    const keys = new Set([...[...rule.src, ...rule.dst].map(v => 'a:' + v), ...rule.svcs.map(x => `s:${x.proto}:${x.port}`)]);
+    const names = {}; for (const [k, v] of Object.entries(b.names || rule.names || {})) if (keys.has(k) && s(v)) names[k] = s(v).slice(0, 63);
+    if (b.refresh) bluemax.forget(req.params.dev);
+    const plan = await fpRulePlan(req.params.dev, { ...rule, zones, names });
+    if (b.save) {
+      if (!['pending', 'failed', 'unknown'].includes(q.status)) return res.status(400).json({ error: '대기·실패 상태 항목만 바꿀 수 있습니다' });
+      const ne = fpPlanNameErr(plan); if (ne.length) return res.status(400).json({ error: '이름을 확인하세요 — ' + ne.join(' / '), plan });
+      rule.zones = zones; rule.names = names; await dbRun('UPDATE farm_fw_queue SET rule=? WHERE id=?', [JSON.stringify(rule), q.id]);
+    }
+    res.json({ plan, zones, names });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+// 위치 지정: 후보 정책 목록
+app.post('/api/farm/:dev/queue/:id/candidates', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const q = await queryOne('SELECT * FROM farm_fw_queue WHERE id=? AND device_id=?', [req.params.id, req.params.dev]);
+    if (!q || q.op !== 'add') return res.status(400).json({ error: '새 정책 항목만 위치를 지정합니다' });
+    const rule = JSON.parse(q.rule), basis = req.body?.basis === 'dst' ? 'dst' : 'src', value = s(req.body?.value);
+    const snap = await fpSnapshot(req.params.dev, !!req.body?.refresh);
+    const list = req.body?.all ? snap.rules : fpCandidates(snap, rule, basis, value);
+    res.json({ rule, position: fpParsePos(q), total: snap.rules.length, rules: list.map(r => fpRuleView(r, snap)) });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+// 위치 지정: 저장
+app.put('/api/farm/:dev/queue/:id/position', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const q = await queryOne('SELECT * FROM farm_fw_queue WHERE id=? AND device_id=?', [req.params.id, req.params.dev]);
+    if (!q || q.op !== 'add' || !['pending', 'failed', 'unknown'].includes(q.status)) return res.status(400).json({ error: '대기·실패 상태의 새 정책만 위치를 지정할 수 있습니다' });
+    const snap = await fpSnapshot(req.params.dev), ref = snap.rules.find(r => r.id == req.body?.pre_rule_id);
+    if (!ref) return res.status(400).json({ error: '기준 정책을 장비에서 찾지 못했습니다 — 새로고침 후 다시 고르세요' });
+    const upDown = req.body?.up_down === 2 ? 2 : 1;
+    const pos = { mode: 'manual', pre_rule_id: ref.id, up_down: upDown, fw_grp_id: ref.grp, ref: { id: ref.id, seq: ref.seq, name: ref.name }, label: fpPosLabel(ref, upDown) };
+    const out = await fpAnalyze(req.params.dev, JSON.parse(q.rule), q.id, pos).catch(() => null);
+    await dbRun('UPDATE farm_fw_queue SET position=?, fw_grp_id=?' + (out ? ', overlap=?' : '') + ' WHERE id=?', [JSON.stringify(pos), ref.grp, ...(out ? [fpOverlapSummary(out.overlaps)] : []), q.id]);
+    res.json({ success: true, position: pos });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+app.post('/api/farm/:dev/queue/delete', authMiddleware, requireWrite, async (req, res) => {
+  try {
+    const ids = (req.body?.ids || []).map(x => parseInt(x, 10)).filter(Number.isInteger);
+    if (!ids.length) return res.json({ deleted: 0 });
+    const r = await dbRun(`DELETE FROM farm_fw_queue WHERE device_id=? AND id IN (${ids.map(() => '?').join(',')}) AND status<>'applying'`, [req.params.dev, ...ids]);
+    res.json({ deleted: r.affectedRows });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── 적용: 객체 준비 → 객체 적용 → 정책 추가/수정 → 정책 적용 → 확인 ──
+const fpJob = (() => {
+  const jobs = new Map();   // devId → job
+  const pub = dev => { const j = jobs.get(String(dev)); return j && { by: j.by, started: j.started, step: j.step, total: j.total, message: j.message, finished: j.finished }; };
+  // 주소 값 → 객체 (fpAddrPlan 결과: 재사용 / 지정·판단된 Zone으로 생성 / Zone 미정이면 실패)
+  async function ensureAddr(dev, snap, v, created, zones, names) {
+    const pl = await fpAddrPlan(dev, snap, v, (zones || {})[v], (names || {})['a:' + v]);
+    if (pl.any) return null;   // ANY는 빈 목록
+    if (pl.status === 'reuse') return { addr_obj_id: pl.obj_id, addr_obj_type: pl.obj_type, excpt: 0, reused: pl.obj };
+    if (pl.status === 'need') throw new Error(`${v}의 Zone을 정하지 못했습니다 — 🏷️ 객체 확인에서 지정하세요`);
+    if (pl.name_err) throw new Error(`${v} 객체 이름 '${pl.name_custom}': ${pl.name_err}`);
+    const t = azAddrTok(v), zone = pl.zone, name = pl.name;
+    const size = t.r[1] - t.r[0] + 1, bits = 32 - Math.log2(size), isNet = Number.isInteger(bits) && t.r[0] % size === 0;
+    let o;
+    if (size === 1) o = await bluemax.call(dev, 'POST', '/op/host/4/objects', { name, zone, desc: '', addr_obj_type: 1, ip_list: [azN2ip(t.r[0])], force: 1 });
+    else o = await bluemax.call(dev, 'POST', '/op/network/4/objects', { name, zone, desc: '', addr_obj_type: isNet ? 2 : 3, ip_list: isNet ? { ip_info1: azN2ip(t.r[0]), ip_info2: String(bits) } : { ip_info1: azN2ip(t.r[0]), ip_info2: azN2ip(t.r[1]) }, force: 1 });
+    const id = o?.addr_obj_id; if (!id) throw new Error(`주소 객체 생성 응답에 ID가 없습니다 (${name})`);
+    snap.addr[id] = { id, name, type: size === 1 ? 1 : isNet ? 2 : 3, zone, toks: [t], ips: [t.t] };
+    created.push(`${name} (${fpZoneName(zone)})`);
+    return { addr_obj_id: id, addr_obj_type: snap.addr[id].type, excpt: 0 };
+  }
+  async function ensureSrv(dev, snap, x, created, names) {
+    const pl = fpSrvPlan(snap, x, (names || {})[`s:${x.proto}:${x.port}`]);
+    if (pl.status === 'any') return null;
+    if (pl.status === 'reuse') return { srv_obj_id: pl.obj_id, reused: pl.obj };
+    if (pl.name_err) throw new Error(`${pl.label} 서비스 이름 '${pl.name_custom}': ${pl.name_err}`);
+    const pr = snap.protos.find(p => String(p.name).toUpperCase() === x.proto) || snap.protos.find(p => p.prtc === ({ TCP: 6, UDP: 17, ICMP: 1 })[x.proto]);
+    if (!pr) throw new Error(`장비에서 ${x.proto} 프로토콜을 찾지 못했습니다`);
+    const name = pl.name;
+    const o = await bluemax.call(dev, 'POST', '/op/service/objects', { name, prtc_id: pr.prtc_obj_id, srv_cate: 0, start_port: '*', srv_port: x.proto === 'ICMP' ? '*' : String(x.port), life_time: 3600, prio: 1, desc: '', force: 1 });
+    const id = o?.srv_obj_id; if (!id) throw new Error(`서비스 객체 생성 응답에 ID가 없습니다 (${name})`);
+    snap.srv[id] = { id, name, proto: x.proto, port: String(x.port), start: '*', tuples: [fpTuples([x])[0]] };
+    created.push(name);
+    return { srv_obj_id: id };
+  }
+  // GET 응답 형식의 정책 → 수정(PUT)용 본문
+  function toSetBody(r) {
+    const sp = r.security_profile || {}, spIds = Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, v?.id ?? v ?? 0]));
+    return { fw_grp_id: r.fw_grp_id, fw_rule_type: r.fw_rule_type || 1, name: r.name, desc: r.desc || '', use: r.use, action: r.action, bi_dir: r.bi_dir, log: r.log, tcp_flag: r.tcp_flag,
+      vlan_id: r.vlan_id || '', vni: r.vni || '', sess_limit: r.sess_limit || 0, sess_limit_val: r.sess_limit_val || 100000, sess_limit_ip_block: r.sess_limit_ip_block || 10000, sess_limit_block: r.sess_limit_block || 0,
+      unuse_auto_chk: r.unuse_auto_chk || 0, mss_ctl: r.mss_ctl || 0, mss_ctl_val: r.mss_ctl_val || 1440, time: r.time?.tm_obj_id ?? r.time ?? 0,
+      src: (r.src || []).map(x => ({ addr_obj_id: x.addr_obj_id, addr_obj_type: x.addr_obj_type, excpt: x.excpt || 0 })), dst: (r.dst || []).map(x => ({ addr_obj_id: x.addr_obj_id, addr_obj_type: x.addr_obj_type, excpt: x.excpt || 0 })),
+      srv: (r.srv || []).map(x => ({ srv_obj_id: x.srv_obj_id })),
+      user: (r.user || []).map(u => { const o = { usr_obj_type: u.usr_obj_type }; for (const k of ['usr_obj_id', 'usr_grp_id', 'ip_map_usr_id', 'ip_map_svr_id', 'ip_map_grp_id', 'ad_map_usr', 'ad_map_grp', 'str_name']) if (u[k] != null) o[k] = u[k]; return o; }),
+      device: (r.device || []).map(d => d.dvc_obj_type === 2 ? { dvc_obj_type: 2, dvc_grp_id: d.dvc_grp_id } : { dvc_obj_type: 1, dvc_obj_id: d.dvc_obj_id }),
+      app: (r.app || []).map(a => ({ app_obj_id: a.app_obj_id, app_obj_type: a.app_obj_type })), security_profile: spIds, tag: (r.tag || []).map(t => ({ tag_obj_id: t.tag_obj_id })), routing_marker: r.routing_marker?.id ?? 0 };
+  }
+  async function run(devId, rows, by) {
+    const j = jobs.get(String(devId)), ids = rows.map(r => r.id);
+    const mark = (st, err, list = ids) => list.length && dbRun(`UPDATE farm_fw_queue SET status=?, error=? WHERE id IN (${list.map(() => '?').join(',')})`, [st, err, ...list]);
+    let staged = false;
+    try {
+      const dev = await bluemax.loadDev(devId);
+      await mark('applying', null);
+      j.message = '장비 정책·객체 읽는 중'; j.total = rows.length + 2; j.step = 1;
+      const snap = await fpSnapshot(devId, true);
+      const rawRules = await bluemax.call(dev, 'GET', '/po/fw/4/rules');
+      const rawById = Object.fromEntries((rawRules || []).filter(r => r.fw_rule_id != null).map(r => [r.fw_rule_id, r]));
+      // 1) 객체 준비
+      const created = [], zc = {}, plan = [];
+      for (const q of rows) {
+        const rule = JSON.parse(q.rule);
+        j.message = `객체 준비 중 — ${rule.name}`;
+        try {
+          if (q.op === 'merge') {
+            const raw = rawById[rule.mergeInto]; if (!raw) throw new Error(`기존 정책 '${rule.mergeName}'을(를) 장비에서 찾지 못했습니다`);
+            const cur = snap.rules.find(r => r.id === rule.mergeInto);
+            if (fpKey(cur.dims.src) !== fpKey(rule.src.map(v => azAddrTok(v))) || fpKey(cur.dims.dst) !== fpKey(rule.dst.map(v => azAddrTok(v)))) throw new Error(`기존 정책 '${rule.mergeName}'의 Source/Destination이 바뀌어 서비스를 추가하지 않았습니다`);
+            const add = rule.addSvcs.filter(x => !fpSvcCmp(fpTuples([x]), cur.dims.svc).subset);
+            const srvs = []; for (const x of add) { const o = await ensureSrv(dev, snap, x, created); if (o) srvs.push(o); }
+            plan.push({ q, rule, kind: 'merge', raw, srvs });
+          } else {
+            const src = [], dst = [], srv = [];
+            for (const v of rule.src) { const o = await ensureAddr(dev, snap, v, created, rule.zones, rule.names); if (o) src.push(o); }
+            for (const v of rule.dst) { const o = await ensureAddr(dev, snap, v, created, rule.zones, rule.names); if (o) dst.push(o); }
+            for (const x of rule.svcs) { const o = await ensureSrv(dev, snap, x, created, rule.names); if (o) srv.push(o); }
+            plan.push({ q, rule, kind: 'add', src, dst, srv });
+          }
+        } catch (e) { await mark('failed', e.message.slice(0, 1000), [q.id]); }
+      }
+      if (created.length) { j.message = `객체 ${created.length}개 적용 중`; await bluemax.call(dev, 'PUT', '/op/command/objects/apply', {}); }
+      j.step = 2;
+      // 2) 정책 추가/수정 (사용자가 지정한 기준 정책의 위/아래)
+      const done = [];
+      for (const p of plan) {
+        j.step++; j.message = `정책 ${p.kind === 'merge' ? '수정' : '추가'} 중 — ${p.rule.name}`;
+        try {
+          if (p.kind === 'merge') {
+            const body = toSetBody(p.raw); const have = new Set(body.srv.map(x => x.srv_obj_id));
+            for (const s2 of p.srvs) if (!have.has(s2.srv_obj_id)) body.srv.push({ srv_obj_id: s2.srv_obj_id });
+            await bluemax.call(dev, 'PUT', `/po/fw/4/rules/${p.raw.fw_rule_id}`, body);
+          } else {
+            const pos = fpParsePos(p.q);
+            if (!pos) throw new Error('정책 위치가 지정되지 않았습니다');
+            const ref = snap.rules.find(r => r.id === pos.pre_rule_id);
+            if (!ref) throw new Error(`기준 정책 '${pos.ref?.name || pos.pre_rule_id}'이(가) 장비에 없습니다 — 위치를 다시 지정하세요`);
+            pos.fw_grp_id = ref.grp;
+            const tpl = rawById[pos.pre_rule_id] || Object.values(rawById).find(r => r.fw_grp_id === pos.fw_grp_id) || Object.values(rawById)[0] || {};
+            const base = toSetBody({ ...tpl, name: p.rule.name, desc: p.rule.desc, action: 1, use: 1, src: [], dst: [], srv: [], user: [], device: [], app: [], tag: [], fw_grp_id: pos.fw_grp_id });
+            const body = { ...base, src: p.src, dst: p.dst, srv: p.srv, up_down: pos.up_down, ...(pos.pre_rule_id ? { pre_rule_id: pos.pre_rule_id } : {}) };
+            await bluemax.call(dev, 'POST', '/po/fw/4/rules', body);
+          }
+          staged = true; done.push(p);
+        } catch (e) { await mark('failed', e.message.slice(0, 1000), [p.q.id]); }
+      }
+      if (!done.length) { if (staged) await bluemax.call(dev, 'PUT', '/po/command/fw-4-policies/cancel', {}).catch(() => {}); j.message = '적용할 항목 없음'; return; }
+      j.message = '정책 적용 중'; await bluemax.call(dev, 'PUT', '/po/command/fw-4-policies/apply', {});
+      staged = false;
+      // 3) 확인
+      bluemax.forget(devId);
+      const after = await fpSnapshot(devId, true);
+      for (const p of done) {
+        const r = p.kind === 'merge' ? after.rules.find(x => x.id === p.raw.fw_rule_id) : after.rules.find(x => x.name === p.rule.name);
+        const ok = r && (p.kind === 'merge' ? p.rule.addSvcs.every(x => fpSvcCmp(fpTuples([x]), r.dims.svc).subset) : true);
+        await dbRun(`UPDATE farm_fw_queue SET status=?, error=?, applied_at=NOW(), applied_by=? WHERE id=?`, [ok ? 'done' : 'unknown', ok ? (r && p.kind === 'add' ? `#${r.seq} (그룹 ${r.grp_name})` : null) : '적용 후 장비에서 확인되지 않음 — GUI에서 확인하세요', by, p.q.id]);
+      }
+      j.message = `완료 — 정책 ${done.length}개${created.length ? `, 새 객체 ${created.length}개 (${created.slice(0, 5).join(', ')}${created.length > 5 ? ' …' : ''})` : ''}`;
+    } catch (e) {
+      j.message = '오류: ' + e.message;
+      await dbRun(`UPDATE farm_fw_queue SET status='failed', error=? WHERE id IN (${ids.map(() => '?').join(',')}) AND status='applying'`, [e.message.slice(0, 1000), ...ids]).catch(() => {});
+      if (staged) { const dev = await bluemax.loadDev(devId).catch(() => null); if (dev) await bluemax.call(dev, 'PUT', '/po/command/fw-4-policies/cancel', {}).catch(() => {}); }
+    } finally { j.finished = new Date().toISOString(); bluemax.forget(devId); }
+  }
+  return {
+    public: pub,
+    running: dev => { const j = jobs.get(String(dev)); return j && !j.finished; },
+    start(dev, rows, by) { jobs.set(String(dev), { by, started: new Date().toISOString(), step: 0, total: 0, message: '시작', finished: null }); run(dev, rows, by); return pub(dev); },
+  };
+})();
+app.post('/api/farm/:dev/apply', authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    await fpDevOk(req.params.dev);
+    if (fpJob.running(req.params.dev)) return res.status(409).json({ error: '이미 적용 작업이 진행 중입니다' });
+    const ids = (req.body?.ids || []).map(x => parseInt(x, 10)).filter(Number.isInteger);
+    const rows = ids.length ? await queryAll(`SELECT * FROM farm_fw_queue WHERE device_id=? AND id IN (${ids.map(() => '?').join(',')}) AND status IN ('pending','failed','unknown') ORDER BY id`, [req.params.dev, ...ids]) : [];
+    if (!rows.length) return res.status(400).json({ error: '적용할 항목이 없습니다 (대기·실패 상태만)' });
+    const nopos = rows.filter(q => q.op === 'add' && !fpParsePos(q));
+    if (nopos.length) return res.status(400).json({ error: `위치가 지정되지 않은 정책이 있습니다: ${nopos.map(q => q.rule_name).join(', ')} — 📍 위치 지정 후 적용하세요` });
+    const snap = await fpSnapshot(req.params.dev, true), needZ = [];
+    const nameE = [];
+    for (const q of rows.filter(x => x.op === 'add')) {
+      const pl = await fpRulePlan(req.params.dev, JSON.parse(q.rule), snap), n = fpPlanNeed(pl), ne = fpPlanNameErr(pl);
+      if (n.length) needZ.push(`${q.rule_name} (${n.join(', ')})`); if (ne.length) nameE.push(`${q.rule_name} (${ne.join(', ')})`);
+    }
+    if (needZ.length) return res.status(400).json({ error: `Zone을 정하지 못한 주소가 있습니다: ${needZ.join(' / ')} — 🏷️ 객체 확인에서 지정하세요` });
+    if (nameE.length) return res.status(400).json({ error: `객체 이름을 확인하세요: ${nameE.join(' / ')}` });
+    res.json({ job: fpJob.start(req.params.dev, rows, req.user?.name || req.user?.username), count: rows.length });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
 
 // ── 방화벽 정책 요청서 가져오기 (URL/docId/문서번호) ─────────────────────────
 // 1) GW 접수함(방화벽)에 이미 있으면 바로  2) 방화벽 정책요청 목록(메모의 [요청내역])  3) 없으면 gw-collector에 요청
@@ -3679,6 +4189,7 @@ const BACKUP_TABLES = [
   'gw_inbox', 'gw_doc_status', 'app_settings',   // GW 접수함, 결재 상태, 설정(그룹웨어 수집 계정 등)
   'fw_devices', 'fw_networks',                   // 방화벽 구성 (방화벽 장비, 대역)
   'azure_fw_queue',                              // Azure 방화벽 정책 대기열
+  'farm_fw_queue',                               // 서버팜 방화벽 정책 대기열
 ];
 
 app.get('/api/backup/export', authMiddleware, requireAdmin, async (req, res) => {
