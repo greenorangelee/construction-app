@@ -1958,11 +1958,12 @@ async function fpZoneOf(dev, ip) {
 // 주소 값 하나의 처리 계획: 재사용할 객체 / 새로 만들 Zone / Zone 확인 필요
 const fpNameOk = n => /^[^\s'"<>\\]{1,63}$/.test(n);
 const fpUniq = (base, used) => { let name = base; for (let i = 2; used.has(name); i++) name = `${base}_${i}`; return name; };
-function fpAddrDefaultName(t, snap) {
+// 주소 객체 이름 = 호스트명(사람이 입력) + '_' + IP 부분(고정)
+function fpAddrSuffix(t) {
   const size = t.r[1] - t.r[0] + 1, bits = 32 - Math.log2(size), isNet = Number.isInteger(bits) && t.r[0] % size === 0;
-  const base = size === 1 ? `H_${azN2ip(t.r[0])}` : isNet ? `N_${azN2ip(t.r[0])}_${bits}` : `R_${azN2ip(t.r[0])}-${azN2ip(t.r[1])}`;
-  return fpUniq(base, new Set(Object.values(snap.addr).map(o => o.name)));
+  return '_' + (size === 1 ? azN2ip(t.r[0]) : isNet ? `${azN2ip(t.r[0])}_${bits}` : `${azN2ip(t.r[0])}-${azN2ip(t.r[1])}`);
 }
+const fpHostOk = h => /^[^\s'"<>\\]+$/.test(h);
 // 사용자가 정한 이름 확인 (장비에 같은 이름의 객체가 있으면 안 됨)
 function fpNameCheck(custom, used) {
   if (!custom) return null;
@@ -1980,9 +1981,13 @@ async function fpAddrPlan(dev, snap, v, override, custom) {
   const pick = zone != null ? (same.find(o => o.zone === zone) || same.find(o => o.zone === 5)) : same.find(o => o.zone === 5);
   const base = { v, auto: auto.zone, ifc: auto.ifc, override: [1, 2, 3, 5].includes(+override) ? +override : null, zone, others: same.filter(o => o !== pick).map(o => `${o.name} (${fpZoneName(o.zone)})`) };
   if (pick) return { ...base, status: 'reuse', zone: pick.zone, obj: pick.name, obj_id: pick.id, obj_type: pick.type };
-  const t2 = azAddrTok(v), name_default = fpAddrDefaultName(t2, snap), cn = s(custom);
-  const name_err = fpNameCheck(cn, new Set(Object.values(snap.addr).map(o => o.name)));
-  const nm = { name: cn && !name_err ? cn : name_default, name_default, name_custom: cn || null, name_err };
+  const suffix = fpAddrSuffix(azAddrTok(v)), host = s(custom).replace(new RegExp(suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'), '');
+  let name_err = null, name = host ? host + suffix : null;
+  if (!host) name_err = '호스트명을 입력하세요';
+  else if (!fpHostOk(host)) name_err = '호스트명에 공백·따옴표는 쓸 수 없습니다';
+  else if (name.length > 63) name_err = '이름이 63자를 넘습니다';
+  else if (Object.values(snap.addr).some(o => o.name === name)) name_err = '장비에 같은 이름의 객체가 이미 있습니다';
+  const nm = { name, suffix, host: host || null, name_custom: host || null, name_err };
   if (zone == null) return { ...base, ...nm, status: 'need' };
   return { ...base, ...nm, status: 'create' };
 }
@@ -2004,7 +2009,7 @@ async function fpRulePlan(devId, rule, snap) {
     srv: rule.svcs.map(x => fpSrvPlan(snap, x, n['s:' + x.proto + ':' + x.port])) };
   // 이 정책 안에서 새로 만들 이름이 서로 겹치면 표시
   const seen = {};
-  for (const x of [...pl.src, ...pl.dst, ...pl.srv]) if (x.status === 'create' || x.status === 'need') { if (seen[x.name] && seen[x.name] !== (x.v || x.key)) x.name_err = x.name_err || '같은 정책 안에서 이름이 겹칩니다'; seen[x.name] = x.v || x.key; }
+  for (const x of [...pl.src, ...pl.dst, ...pl.srv]) if ((x.status === 'create' || x.status === 'need') && x.name) { if (seen[x.name] && seen[x.name] !== (x.v || x.key)) x.name_err = x.name_err || '같은 정책 안에서 이름이 겹칩니다'; seen[x.name] = x.v || x.key; }
   return pl;
 }
 const fpPlanNeed = pl => [...pl.src, ...pl.dst].filter(x => x.status === 'need').map(x => x.v);
@@ -2129,7 +2134,7 @@ const fpJob = (() => {
     if (pl.any) return null;   // ANY는 빈 목록
     if (pl.status === 'reuse') return { addr_obj_id: pl.obj_id, addr_obj_type: pl.obj_type, excpt: 0, reused: pl.obj };
     if (pl.status === 'need') throw new Error(`${v}의 Zone을 정하지 못했습니다 — 🏷️ 객체 확인에서 지정하세요`);
-    if (pl.name_err) throw new Error(`${v} 객체 이름 '${pl.name_custom}': ${pl.name_err}`);
+    if (pl.name_err) throw new Error(`${v} 객체 이름: ${pl.name_err}`);
     const t = azAddrTok(v), zone = pl.zone, name = pl.name;
     const size = t.r[1] - t.r[0] + 1, bits = 32 - Math.log2(size), isNet = Number.isInteger(bits) && t.r[0] % size === 0;
     let o;
