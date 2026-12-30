@@ -2259,29 +2259,52 @@ const fpJob = (() => {
   }
   // GET 응답 형식의 정책 → 수정(PUT)용 본문
   function toSetBody(r) {
-    const sp = r.security_profile || {}, spIds = Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, v?.id ?? v ?? 0]));
+    const sp = r.security_profile || {}, spIds = Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, (v && typeof v === 'object') ? (v.id ?? null) : (v ?? null)]));
     return { fw_grp_id: r.fw_grp_id, fw_rule_type: r.fw_rule_type || 1, name: r.name, desc: r.desc || '', use: r.use, action: r.action, bi_dir: r.bi_dir, log: r.log, tcp_flag: r.tcp_flag,
       vlan_id: r.vlan_id || '', vni: r.vni || '', sess_limit: r.sess_limit || 0, sess_limit_val: r.sess_limit_val || 100000, sess_limit_ip_block: r.sess_limit_ip_block || 10000, sess_limit_block: r.sess_limit_block || 0,
-      unuse_auto_chk: r.unuse_auto_chk || 0, mss_ctl: r.mss_ctl || 0, mss_ctl_val: r.mss_ctl_val || 1440, time: r.time?.tm_obj_id ?? r.time ?? 0,
+      unuse_auto_chk: r.unuse_auto_chk || 0, mss_ctl: r.mss_ctl || 0, mss_ctl_val: r.mss_ctl_val || 1440, time: (r.time && typeof r.time === 'object') ? (r.time.tm_obj_id ?? null) : (r.time ?? null),
       src: (r.src || []).map(x => ({ addr_obj_id: x.addr_obj_id, addr_obj_type: x.addr_obj_type, excpt: x.excpt || 0 })), dst: (r.dst || []).map(x => ({ addr_obj_id: x.addr_obj_id, addr_obj_type: x.addr_obj_type, excpt: x.excpt || 0 })),
       srv: (r.srv || []).map(x => ({ srv_obj_id: x.srv_obj_id })),
       user: (r.user || []).map(u => { const o = { usr_obj_type: u.usr_obj_type }; for (const k of ['usr_obj_id', 'usr_grp_id', 'ip_map_usr_id', 'ip_map_svr_id', 'ip_map_grp_id', 'ad_map_usr', 'ad_map_grp', 'str_name']) if (u[k] != null) o[k] = u[k]; return o; }),
       device: (r.device || []).map(d => d.dvc_obj_type === 2 ? { dvc_obj_type: 2, dvc_grp_id: d.dvc_grp_id } : { dvc_obj_type: 1, dvc_obj_id: d.dvc_obj_id }),
       app: (r.app || []).map(a => ({ app_obj_id: a.app_obj_id, app_obj_type: a.app_obj_type })), security_profile: spIds, tag: (r.tag || []).map(t => ({ tag_obj_id: t.tag_obj_id })), routing_marker: r.routing_marker?.id ?? null };
   }
-  // 라우팅 마커가 없는 정책: 장비가 받는 형식이 문서에 없어 (0은 13000 오류) 빼기 → null → -1 순서로 시도하고, 성공한 방식을 기억
-  const rmWay = new Map();
+  // 값이 없는 항목(라우팅 마커·보안 프로파일·시간 객체): GET에선 비어 있는데 PUT/POST에 0을 넣으면 장비가 거부함
+  // (routing marker id : 0 / 0은(는) 존재하지 않는 ips 항목). 문서에 '없음' 형식이 없어서
+  // 빼기 → null → -1 순서로 시도하고, 항목별로 성공한 방식을 장비마다 기억
+  const emptyWay = new Map();   // `${dev}|${field}` → 'omit' | 'null' | 'neg'
+  const SP_KEYS = ['ips', 'av', 'as', 'wf', 'dlp', 'file_type', 'apt', 'dnssec'];
+  const isEmpty = v => v == null || v === 0 || v === '' || (typeof v === 'object' && !Object.keys(v).length);
+  function applyWay(b, field, way) {
+    const [k, sub] = field.split('.'), obj = sub ? (b[k] ||= {}) : b, key = sub || k;
+    if (way === 'omit') delete obj[key]; else obj[key] = way === 'null' ? null : -1;
+  }
+  function fieldOf(e) {
+    const m = String(e.message || '');
+    if (/routing/i.test(m)) return 'routing_marker';
+    const sp = SP_KEYS.find(k => new RegExp(`\\b${k}\\b`, 'i').test(m)); if (sp) return 'security_profile.' + sp;
+    if (/\btime\b|시간/i.test(m)) return 'time';
+    return null;
+  }
   async function writeRule(dev, method, path, body) {
-    if (body.routing_marker) return bluemax.call(dev, method, path, body);
-    const ways = [rmWay.get(String(dev.id)), 'omit', 'null', 'neg'].filter((w, i, a) => w && a.indexOf(w) === i);
-    let last;
-    for (const w of ways) {
-      const b = { ...body };
-      if (w === 'omit') delete b.routing_marker; else b.routing_marker = w === 'null' ? null : -1;
-      try { const r = await bluemax.call(dev, method, path, b); rmWay.set(String(dev.id), w); return r; }
-      catch (e) { last = e; if (!(String(e.code) === '13000' && /routing/i.test(e.message))) throw e; }
+    const b = JSON.parse(JSON.stringify(body)), dk = String(dev.id), tried = {};
+    const fields = [...(isEmpty(b.routing_marker) ? ['routing_marker'] : []), ...(isEmpty(b.time) ? ['time'] : []),
+      ...SP_KEYS.filter(k => b.security_profile && k in b.security_profile && isEmpty(b.security_profile[k])).map(k => 'security_profile.' + k)];
+    for (const f of fields) applyWay(b, f, emptyWay.get(dk + '|' + f) || 'omit');
+    for (let i = 0; i < 12; i++) {
+      try {
+        const r = await bluemax.call(dev, method, path, b);
+        for (const f of fields) { const [k, sub] = f.split('.'), o = sub ? b[k] || {} : b, key = sub || k; emptyWay.set(dk + '|' + f, !(key in o) ? 'omit' : o[key] === null ? 'null' : 'neg'); }
+        return r;
+      } catch (e) {
+        if (!['12001', '13000'].includes(String(e.code))) throw e;
+        const f = fieldOf(e); if (!f || !fields.includes(f)) throw e;
+        const order = ['omit', 'null', 'neg'], next = order[(tried[f] = (tried[f] ?? order.indexOf(emptyWay.get(dk + '|' + f) || 'omit')) + 1)];
+        if (!next) throw e;
+        applyWay(b, f, next);
+      }
     }
-    throw last;
+    throw new Error('정책 저장 실패: 빈 항목 형식을 맞추지 못했습니다');
   }
   async function run(devId, rows, by) {
     const j = jobs.get(String(devId)), ids = rows.map(r => r.id);
